@@ -33,6 +33,13 @@ it, applies `patches/`, runs `build()` with the cross toolchain, and packs
 dependencies), into `<name>/<version>/<name>-<version>.tar.gz`. The archive
 is the same byte for byte at every build.
 
+A recipe built with Meson or CMake calls a helper of `build_package.sh`:
+`meson_cross` writes Meson's cross file for PeOS (static libraries, the
+build dependencies seen through their own `pkg-config`, GLib's Python
+scripts run on the build machine), `cmake_cross` writes CMake's toolchain
+file the same way. Both are in the recipes of GLib, libsoup, HarfBuzz,
+libpng and the other libraries WebKit's port needs.
+
 ## Trying a recipe
 
 `make test-atlas` builds a few packages, serves them to PeOS in QEMU with a

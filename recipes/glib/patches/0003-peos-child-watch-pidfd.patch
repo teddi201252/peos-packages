@@ -1,0 +1,50 @@
+diff -ru a/glib/gmain.c b/glib/gmain.c
+--- a/glib/gmain.c	2026-12-18 23:16:22.231409164 +0100
++++ b/glib/gmain.c	2026-12-18 23:16:22.246551867 +0100
+@@ -83,9 +83,14 @@
+ #include <inttypes.h>
+ 
+ #ifdef HAVE_PIDFD
++#ifdef __peos__
++#include <sys/pidfd.h>   /* pidfd_open, waitid with P_PIDFD: libpeos-compat */
++#include <sys/wait.h>
++#else
+ #include <sys/syscall.h>
+ #include <sys/wait.h>
+ #include <linux/wait.h>  /* P_PIDFD */
++#endif
+ #ifndef W_EXITCODE
+ #define W_EXITCODE(ret, sig) ((ret) << 8 | (sig))
+ #endif
+@@ -6523,7 +6528,11 @@
+    * between the caller calling g_child_watch_source_new() and here), but it’s
+    * better than SIGCHLD.
+    */
++#ifdef __peos__
++  child_watch_source->poll.fd = pidfd_open (pid, 0);
++#else
+   child_watch_source->poll.fd = (int) syscall (SYS_pidfd_open, pid, 0);
++#endif
+ 
+   if (child_watch_source->poll.fd >= 0)
+     {
+diff -ru a/meson.build b/meson.build
+--- a/meson.build	2026-12-18 23:16:22.231552318 +0100
++++ b/meson.build	2026-12-18 23:16:22.244491488 +0100
+@@ -1096,6 +1096,16 @@
+                  return 0;
+                }''', name : 'pidfd_open(2) system call')
+   glib_conf.set('HAVE_PIDFD', 1)
++elif host_system == 'peos' and cc.links('''#include <sys/pidfd.h>
++               #include <sys/wait.h>
++               int main (int argc, char ** argv) {
++                 siginfo_t child_info = { 0, };
++                 pidfd_open (0, 0);
++                 waitid (P_PIDFD, 0, &child_info, WEXITED | WNOHANG);
++                 return 0;
++               }''', name : 'pidfd_open() (PeOS)')
++  # PeOS has no SIGCHLD: a child's end is its process descriptor, readable
++  glib_conf.set('HAVE_PIDFD', 1)
+ endif
+ 
+ # Check for __uint128_t (gcc) by checking for 128-bit division

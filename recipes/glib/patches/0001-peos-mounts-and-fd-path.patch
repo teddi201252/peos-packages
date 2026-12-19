@@ -1,0 +1,56 @@
+diff -ru a/gio/gunixmounts.c b/gio/gunixmounts.c
+--- a/gio/gunixmounts.c	2026-12-18 22:08:33.905130896 +0100
++++ b/gio/gunixmounts.c	2026-12-18 22:08:33.916372179 +0100
+@@ -1075,8 +1075,8 @@
+   return NULL;
+ }
+ 
+-/* QNX {{{2 */
+-#elif defined (HAVE_QNX)
++/* QNX, and PeOS (no mount table for programs: diskd keeps it) {{{2 */
++#elif defined (HAVE_QNX) || defined (__peos__)
+ 
+ static char *
+ get_mtab_monitor_file (void)
+@@ -1716,6 +1716,27 @@
+   if (time_read_out != NULL)
+     *time_read_out = 0;
+   if (n_points_out != NULL)
++    *n_points_out = 0;
++  return NULL;
++}
++
++/* PeOS: no fstab {{{2 */
++#elif defined (__peos__)
++
++static GList *
++_g_get_unix_mount_points (void)
++{
++  return NULL;
++}
++
++static GUnixMountPoint **
++_g_unix_mount_points_get_from_file (const char *table_path,
++                                    uint64_t   *time_read_out,
++                                    size_t     *n_points_out)
++{
++  if (time_read_out != NULL)
++    *time_read_out = 0;
++  if (n_points_out != NULL)
+     *n_points_out = 0;
+   return NULL;
+ }
+diff -ru a/glib/glib-unix.c b/glib/glib-unix.c
+--- a/glib/glib-unix.c	2026-12-18 22:08:33.905258232 +0100
++++ b/glib/glib-unix.c	2026-12-18 22:08:33.916710709 +0100
+@@ -1006,6 +1006,10 @@
+   g_set_error (error, G_FILE_ERROR, G_FILE_ERROR_NOSYS,
+                "g_unix_fd_query_path() not supported on HURD");
+   return NULL;
++#elif defined (__peos__)
++  g_set_error (error, G_FILE_ERROR, G_FILE_ERROR_NOSYS,
++               "g_unix_fd_query_path() not supported on PeOS");
++  return NULL;
+ #else
+   #error "g_unix_fd_query_path() not supported on this platform"
+ #endif

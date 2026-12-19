@@ -17,6 +17,14 @@ build() {
     mkdir -p "$P/include/GL" "$P/include/KHR" "$P/lib/pkgconfig"
     cp "$M/mesa-$version/include/GL/gl.h" "$M/mesa-$version/include/GL/glext.h" "$P/include/GL/"
     cp "$M/mesa-$version/include/KHR/khrplatform.h" "$P/include/KHR/"
+    # Khronos' EGL headers (libepoxy and WebKit include them; 1.0.0, phase
+    # 13). PeOS's Mesa has no EGL yet: WebKit's GPU is phase 7. PeOS gets
+    # the generic native types of the other Unix systems
+    mkdir -p "$P/include/EGL"
+    cp "$M/mesa-$version/include/EGL/egl.h" "$M/mesa-$version/include/EGL/eglext.h" "$P/include/EGL/"
+    sed 's/^#elif defined(__unix__)$/#elif defined(__unix__) || defined(__peos__)/' \
+        "$M/mesa-$version/include/EGL/eglplatform.h" > "$P/include/EGL/eglplatform.h"
+    grep -q '__peos__' "$P/include/EGL/eglplatform.h"
     cp "$M/mesa-$version/src/gallium/frontends/peos/peos_gl.h" "$P/include/"
     cp "$PEOS/userland/ports/mesa/drm/include/xf86drm.h" "$PEOS/userland/ports/mesa/drm/include/peos_drm.h" "$P/include/"
     # without their debugging symbols: 400 MB with them

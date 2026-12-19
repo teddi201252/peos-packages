@@ -1,0 +1,66 @@
+diff -ru a/glib/gspawn-posix.c b/glib/gspawn-posix.c
+--- a/glib/gspawn-posix.c	2026-12-18 22:59:58.899478660 +0100
++++ b/glib/gspawn-posix.c	2026-12-18 22:59:58.912109920 +0100
+@@ -1020,7 +1020,8 @@
+                 gint        stderr_fd,
+                 const gint *source_fds,
+                 const gint *target_fds,
+-                gsize       n_fds)
++                gsize       n_fds,
++                gboolean    close_descriptors)
+ {
+   pid_t pid;
+   gint *duped_source_fds = NULL;
+@@ -1196,6 +1197,27 @@
+         goto out_close_fds;
+     }
+ 
++#ifdef __peos__
++  /* PeOS has no fork: posix_spawn is the only way, also when the child must
++   * not inherit the other descriptors. Every open one above 2 that is not a
++   * target is closed in the child, after the dups (PeOS's posix_spawn passes
++   * the open descriptors without FD_CLOEXEC, as posix_spawn says). */
++  if (close_descriptors)
++    {
++      int fd;
++      for (fd = 3; fd < 256; fd++)
++        {
++          gboolean target = FALSE;
++          for (i = 0; i < n_fds && !target; i++)
++            target = target_fds[i] == fd;
++          if (!target && fcntl (fd, F_GETFD) != -1 && !g_slist_find (child_close, GINT_TO_POINTER (fd)))
++            child_close = g_slist_prepend (child_close, GINT_TO_POINTER (fd));
++        }
++    }
++#else
++  (void) close_descriptors;
++#endif
++
+   /* Intentionally close the fds in the child as the last file action,
+    * having been careful not to add the same fd to this list twice.
+    *
+@@ -1339,8 +1361,14 @@
+   child_close_fds[n_child_close_fds++] = -1;
+ 
+ #ifdef POSIX_SPAWN_AVAILABLE
++#ifdef __peos__
++  /* PeOS has no fork: do_posix_spawn closes the descriptors itself */
++  if (!intermediate_child && working_directory == NULL &&
++      !search_path_from_envp && child_setup == NULL)
++#else
+   if (!intermediate_child && working_directory == NULL && !close_descriptors &&
+       !search_path_from_envp && child_setup == NULL)
++#endif
+     {
+       g_trace_mark (G_TRACE_CURRENT_TIME, 0,
+                     "GLib", "posix_spawn",
+@@ -1360,7 +1388,8 @@
+                                stderr_fd,
+                                source_fds,
+                                target_fds,
+-                               n_fds);
++                               n_fds,
++                               close_descriptors);
+       if (status == 0)
+         goto success;
+ 

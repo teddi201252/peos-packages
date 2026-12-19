@@ -1,0 +1,41 @@
+diff -ru a/tls/openssl/gtlsdatabase-openssl.c b/tls/openssl/gtlsdatabase-openssl.c
+--- a/tls/openssl/gtlsdatabase-openssl.c	2026-12-19 01:02:22.612387710 +0100
++++ b/tls/openssl/gtlsdatabase-openssl.c	2026-12-19 01:02:22.624670038 +0100
+@@ -401,6 +401,37 @@
+       return FALSE;
+     }
+ 
++#ifdef __peos__
++  /* PeOS keeps its root certificates as every *.pem in /system/certs
++   * (TLS_CERTS_DIR of <peos/tls.h>) */
++  {
++    GDir *dir = g_dir_open ("/system/certs", 0, NULL);
++    const char *name;
++    guint loaded = 0;
++
++    while (dir && (name = g_dir_read_name (dir)))
++      {
++        char *path;
++
++        if (!g_str_has_suffix (name, ".pem"))
++          continue;
++        path = g_build_filename ("/system/certs", name, NULL);
++        if (X509_STORE_load_file (store, path))
++          loaded++;
++        g_free (path);
++      }
++    if (dir)
++      g_dir_close (dir);
++    ERR_clear_error ();
++    if (loaded == 0)
++      {
++        g_set_error_literal (error, G_TLS_ERROR, G_TLS_ERROR_MISC,
++                             _("Failed to load system trust store: no certificates in /system/certs"));
++        return FALSE;
++      }
++  }
++#endif
++
+   return TRUE;
+ }
+ #endif
