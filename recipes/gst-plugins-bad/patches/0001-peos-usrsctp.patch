@@ -1,0 +1,73 @@
+diff --git a/ext/sctp/usrsctp/meson.build b/ext/sctp/usrsctp/meson.build
+index 4c0268c..dae4ada 100644
+--- a/ext/sctp/usrsctp/meson.build
++++ b/ext/sctp/usrsctp/meson.build
+@@ -60,6 +60,12 @@ if system in ['linux', 'android']
+     compile_args += [
+         '-D_GNU_SOURCE',
+     ]
++elif system == 'peos'
++    # PeOS: usrsctp's Linux code (pthreads, getifaddrs); GStreamer uses only
++    # its AF_CONN sockets (SCTP inside DTLS), never its raw ones
++    compile_args += [
++        '-D_GNU_SOURCE', '-D__linux__',
++    ]
+ elif system == 'freebsd'
+     compile_args += [compiler.get_supported_arguments([
+             '-Wno-address-of-packed-member',
+diff --git a/ext/sctp/usrsctp/usrsctplib/netinet/sctp_userspace.c b/ext/sctp/usrsctp/usrsctplib/netinet/sctp_userspace.c
+index 8e2ebf4..0c9e436 100644
+--- a/ext/sctp/usrsctp/usrsctplib/netinet/sctp_userspace.c
++++ b/ext/sctp/usrsctp/usrsctplib/netinet/sctp_userspace.c
+@@ -40,7 +40,7 @@
+ #include <pthread_np.h>
+ #endif
+ 
+-#if defined(__linux__)
++#if defined(__linux__) && !defined(__peos__)
+ #include <sys/prctl.h>
+ #endif
+ 
+@@ -86,7 +86,9 @@ sctp_userspace_set_threadname(const char *name)
+ #if defined(__APPLE__)
+ 	pthread_setname_np(name);
+ #endif
+-#if defined(__linux__)
++#if defined(__peos__)
++	(void)name;   /* PeOS: the threads keep the program's name */
++#elif defined(__linux__)
+ 	prctl(PR_SET_NAME, name);
+ #endif
+ #if defined(__FreeBSD__)
+diff --git a/ext/sctp/usrsctp/usrsctplib/user_environment.c b/ext/sctp/usrsctp/usrsctplib/user_environment.c
+index dc9d98a..2967c0a 100644
+--- a/ext/sctp/usrsctp/usrsctplib/user_environment.c
++++ b/ext/sctp/usrsctp/usrsctplib/user_environment.c
+@@ -77,6 +77,27 @@ read_random(void *buf, int count)
+ 	memset(buf, 'A', count);
+ 	return (count);
+ }
++#elif defined(__peos__)
++/* PeOS: the kernel's random bytes (getentropy, 256 at a time) */
++void
++init_random(void)
++{
++	return;
++}
++
++int
++read_random(void *buf, int count)
++{
++	int done;
++
++	for (done = 0; done < count; done += 256) {
++		size_t n = (size_t)MIN(count - done, 256);
++		if (getentropy((char *)buf + done, n) != 0) {
++			return (done);
++		}
++	}
++	return (count);
++}
+ #elif defined(__FreeBSD__) || defined(__DragonFly__) || defined(__OpenBSD__) || defined(__OpenBSD__) || defined(__APPLE__)
+ void
+ init_random(void)
