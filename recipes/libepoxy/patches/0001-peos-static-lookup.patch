@@ -1,0 +1,45 @@
+--- a/src/dispatch_common.c
++++ b/src/dispatch_common.c
+@@ -173,6 +173,13 @@
+ 
+ #include "dispatch_common.h"
+ 
++#ifdef __peos__
++/* PeOS's programs are static: EGL and OpenGL (Mesa, libGL-peos) are in the
++ * program, and their functions are found by name through Mesa's PeOS
++ * frontend (peos_gl.h), not loaded from a library. */
++void *peos_egl_get_proc_address(const char *name);
++#endif
++
+ #if defined(__APPLE__)
+ #define GLX_LIB "/opt/X11/lib/libGL.1.dylib"
+ #define OPENGL_LIB "/System/Library/Frameworks/OpenGL.framework/Versions/Current/OpenGL"
+@@ -300,7 +307,13 @@
+         abort();
+     }
+ 
+-#ifdef _WIN32
++#if defined(__peos__)
++    /* Every library is already here (only EGL and OpenGL ES are built). */
++    (void)lib_name;
++    (void)exit_on_fail;
++    (void)load;
++    *handle = (void *)&library_initialized;
++#elif defined(_WIN32)
+     *handle = LoadLibraryA(lib_name);
+ #else
+     pthread_mutex_lock(&api.mutex);
+@@ -331,7 +344,12 @@
+     void *result;
+     const char *error = "";
+ 
+-#ifdef _WIN32
++#if defined(__peos__)
++    (void)handle;
++    result = peos_egl_get_proc_address(name);
++    if (!result)
++        error = "not in PeOS's EGL and OpenGL";
++#elif defined(_WIN32)
+     result = GetProcAddress(*handle, name);
+ #else
+     result = dlsym(*handle, name);

@@ -1,8 +1,10 @@
 # libepoxy 1.5 (GNOME's SHA-256 file): the OpenGL and EGL entry points
 # WebKit calls (1.0.0, phase 13). Static; EGL on, GLX and X11 off, no
-# tests or documents. It finds the GL library at run time: on PeOS the GPU
-# is phase 7's (until then WebKit draws with the CPU). The EGL headers
-# come from the mesa package.
+# tests or documents. On PeOS it loads no library: EGL and OpenGL ES are
+# Mesa's (libGL-peos, in the program), and patches/ finds every function
+# by name through peos_egl_get_proc_address (Mesa's PeOS frontend,
+# docs/webkit-port-plan.md, phase 7): a program links -lGL-peos after it.
+# The EGL headers come from the mesa package.
 name=libepoxy
 version=1.5.10
 summary="libepoxy: OpenGL and EGL function pointers, found for you"
@@ -15,6 +17,7 @@ view="include lib"
 
 build() {
     local cross
+    for p in "$RECIPE"/patches/*.patch; do [ -f "$p" ] && patch -p1 --quiet < "$p"; done
     cross="$(meson_cross)"
     meson setup _b --cross-file "$cross" --prefix="$PREFIX" --buildtype=release \
         -Degl=yes -Dglx=no -Dx11=false -Dtests=false -Ddocs=false
