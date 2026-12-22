@@ -108,6 +108,15 @@ diff --git a/pp_sys.c b/pp_sys.c
 index 881fc7b..c528879 100644
 --- a/pp_sys.c
 +++ b/pp_sys.c
+@@ -4603,7 +4603,7 @@
+         STRLEN len;
+         char *pv;
+         SvGETMAGIC(origsv);
+-#if defined(WIN32) || defined(__VMS)
++#if defined(WIN32) || defined(__VMS) || defined(__peos__)
+         /*
+          * Because of a nasty platform-specific variation on the meaning
+          * of arguments to this op, we must preserve numeric arguments
 @@ -4766,14 +4766,14 @@ PP_wrapped(pp_system, 0, 1)
      result = 0;
      if (PL_op->op_flags & OPf_STACKED) {

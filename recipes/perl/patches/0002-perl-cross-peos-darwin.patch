@@ -125,6 +125,16 @@
  # cpan/Pod-Perldoc/Makefile does not accept PERL_CORE=1 in MM command line,
  # it needs the value to be in $ENV
  export PERL_CORE=1
+@@ -241,7 +241,8 @@
+ ext/DynaLoader/Makefile: config.h | dist/lib/pm_to_blib
+ 
+ $(static_modules): %/pm_to_blib: | %/Makefile $(nonxs_tgt)
+-	$(MAKE) -C $(dir $@) PERL_CORE=1 LIBPERL=$(LIBPERL) LINKTYPE=static static
++	# "static" alone builds the C part and leaves out the module's .pm files
++	$(MAKE) -C $(dir $@) PERL_CORE=1 LIBPERL=$(LIBPERL) LINKTYPE=static pm_to_blib static
+ 	@touch $@
+ 
+ $(dynamic_modules) $(disabled_dynamic): %/pm_to_blib: | %/Makefile
 --- /dev/null
 +++ b/cnf/hints/peos
 @@ -0,0 +1,25 @@

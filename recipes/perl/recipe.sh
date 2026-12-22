@@ -29,4 +29,9 @@ build() {
     env -u MAKEFLAGS -u CC -u CFLAGS make -j"$JOBS"
     env -u MAKEFLAGS make install.perl DESTDIR="$DESTDIR"
     "$STRIP" "$DESTDIR$PREFIX/bin/perl"
+    # the modules with a part in C have their Perl part too
+    local m
+    for m in Cwd List/Util POSIX Fcntl IO/Handle Data/Dumper Storable Encode Socket File/Spec; do
+        [ -n "$(find "$DESTDIR$PREFIX/lib" -path "*5.42.0/$m.pm" -o -path "*x86_64-peos/$m.pm")" ] || { echo "perl: no $m.pm"; return 1; }
+    done
 }
