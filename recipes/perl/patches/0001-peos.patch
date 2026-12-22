@@ -1,0 +1,358 @@
+diff --git a/embed.fnc b/embed.fnc
+index 5ddab55..4d2265a 100644
+--- a/embed.fnc
++++ b/embed.fnc
+@@ -6459,7 +6459,7 @@ Tdp	|bool	|quadmath_format_valid					\
+ Apx	|void	|thread_locale_init
+ Apx	|void	|thread_locale_term
+ #endif
+-#if defined(VMS) || defined(WIN32)
++#if defined(VMS) || defined(WIN32) || defined(__peos__)
+ Cp	|int	|do_aspawn	|NULLOK SV *really			\
+ 				|NN SV **mark				\
+ 				|NN SV **sp
+diff --git a/embed.h b/embed.h
+index 9c5c2a8..bab5922 100644
+--- a/embed.h
++++ b/embed.h
+@@ -2262,7 +2262,7 @@
+ #   define thread_locale_init()                 Perl_thread_locale_init(aTHX)
+ #   define thread_locale_term()                 Perl_thread_locale_term(aTHX)
+ # endif
+-# if defined(VMS) || defined(WIN32)
++# if defined(VMS) || defined(WIN32) || defined(__peos__)
+ #   define do_aspawn(a,b,c)                     Perl_do_aspawn(aTHX_ a,b,c)
+ #   define do_spawn(a)                          Perl_do_spawn(aTHX_ a)
+ #   define do_spawn_nowait(a)                   Perl_do_spawn_nowait(aTHX_ a)
+diff --git a/ext/Errno/Errno_pm.PL b/ext/Errno/Errno_pm.PL
+index 77aa19b..e6bab0e 100644
+--- a/ext/Errno/Errno_pm.PL
++++ b/ext/Errno/Errno_pm.PL
+@@ -111,7 +111,7 @@ sub get_files {
+     # When cross-compiling we may store a path for gcc's "sysroot" option:
+     my $sysroot = $Config{sysroot} || '';
+     my $linux_errno_h;
+-    if ($^O eq 'linux') {
++    if ($^O eq 'linux' || $Config{osname} eq 'peos') {
+ 	# Some Linuxes have weird errno.hs which generate
+ 	# no #file or #line directives
+ 	($linux_errno_h) = grep { -e $_ } map { "$_/errno.h" }
+@@ -135,7 +135,7 @@ sub get_files {
+ 	if ($dep =~ /(\S+errno\.h)/) {
+ 	     push(@file, $1);
+ 	}
+-    } elsif ($^O eq 'linux' &&
++    } elsif (($^O eq 'linux' || $Config{osname} eq 'peos') &&
+ 	      $Config{gccversion} ne '' && 
+ 	      $Config{gccversion} !~ /intel/i &&
+ 	      # might be using, say, Intel's icc
+diff --git a/ext/IPC-Open3/lib/IPC/Open3.pm b/ext/IPC-Open3/lib/IPC/Open3.pm
+index 9b506cf..f4afdc5 100644
+--- a/ext/IPC-Open3/lib/IPC/Open3.pm
++++ b/ext/IPC-Open3/lib/IPC/Open3.pm
+@@ -241,7 +241,7 @@ sub xfileno {
+ }
+ 
+ use constant FORCE_DEBUG_SPAWN => 0;
+-use constant DO_SPAWN => $^O eq 'os2' || $^O eq 'MSWin32' || FORCE_DEBUG_SPAWN;
++use constant DO_SPAWN => $^O eq 'os2' || $^O eq 'MSWin32' || $^O eq 'peos' || FORCE_DEBUG_SPAWN;
+ 
+ sub _open3 {
+     local $Me = shift;
+diff --git a/ext/POSIX/POSIX.xs b/ext/POSIX/POSIX.xs
+index 2a8feae..4ca0948 100644
+--- a/ext/POSIX/POSIX.xs
++++ b/ext/POSIX/POSIX.xs
+@@ -3646,16 +3646,20 @@ char *
+ ctermid(s = 0)
+ 	char *          s = 0;
+     CODE:
+-#ifdef I_TERMIOS
++#if defined(I_TERMIOS) && defined(L_ctermid)
+         /* On some systems L_ctermid is a #define; but not all; this code works
+          * for all cases (so far...) */
+ 	s = (char *) safemalloc((size_t) L_ctermid);
+ #endif
++#ifdef HAS_CTERMID
+ 	RETVAL = ctermid(s);
++#else
++	RETVAL = (not_here("ctermid"), (char *)NULL);
++#endif
+     OUTPUT:
+ 	RETVAL
+     CLEANUP:
+-#ifdef I_TERMIOS
++#if defined(I_TERMIOS) && defined(L_ctermid)
+ 	Safefree(s);
+ #endif
+ 
+diff --git a/ext/re/re_top.h b/ext/re/re_top.h
+index 4766b10..ca19fb3 100644
+--- a/ext/re/re_top.h
++++ b/ext/re/re_top.h
+@@ -48,6 +48,13 @@
+ #define Perl_join_exact                         my_join_exact
+ #define Perl_make_trie                          my_make_trie
+ #define Perl_construct_ahocorasick_from_trie    my_construct_ahocorasick_from_trie
++#define Perl_reg_add_data                       my_reg_add_data
++#define Perl_populate_anyof_bitmap_from_invlist my_populate_anyof_bitmap_from_invlist
++#define Perl_set_ANYOF_arg                      my_set_ANYOF_arg
++#define Perl_release_RExC_state                 my_release_RExC_state
++#define Perl_add_above_Latin1_folds             my_add_above_Latin1_folds
++#define Perl_get_ANYOFM_contents                my_get_ANYOFM_contents
++#define Perl_get_ANYOFHbbm_contents             my_get_ANYOFHbbm_contents
+ #define Perl_make_trie                          my_make_trie
+ 
+ #define PERL_NO_GET_CONTEXT
+diff --git a/pp_sys.c b/pp_sys.c
+index 881fc7b..c528879 100644
+--- a/pp_sys.c
++++ b/pp_sys.c
+@@ -4766,14 +4766,14 @@ PP_wrapped(pp_system, 0, 1)
+     result = 0;
+     if (PL_op->op_flags & OPf_STACKED) {
+         SV * const really = *++MARK;
+-#  if defined(WIN32) || defined(OS2) || defined(__VMS)
++#  if defined(WIN32) || defined(OS2) || defined(__VMS) || defined(__peos__)
+         value = (I32)do_aspawn(really, MARK, SP);
+ #  else
+         value = (I32)do_aspawn(really, (void **)MARK, (void **)SP);
+ #  endif
+     }
+     else if (SP - MARK != 1) {
+-#  if defined(WIN32) || defined(OS2) || defined(__VMS)
++#  if defined(WIN32) || defined(OS2) || defined(__VMS) || defined(__peos__)
+         value = (I32)do_aspawn(NULL, MARK, SP);
+ #  else
+         value = (I32)do_aspawn(NULL, (void **)MARK, (void **)SP);
+diff --git a/proto.h b/proto.h
+index a7e81e0..c3d2574 100644
+--- a/proto.h
++++ b/proto.h
+@@ -11017,7 +11017,7 @@ Perl_thread_locale_term(pTHX);
+ # define PERL_ARGS_ASSERT_THREAD_LOCALE_TERM
+ 
+ #endif
+-#if defined(VMS) || defined(WIN32)
++#if defined(VMS) || defined(WIN32) || defined(__peos__)
+ PERL_CALLCONV int
+ Perl_do_aspawn(pTHX_ SV *really, SV **mark, SV **sp);
+ # define PERL_ARGS_ASSERT_DO_ASPAWN             \
+diff --git a/util.c b/util.c
+index 7cf7a76..e46359d 100644
+--- a/util.c
++++ b/util.c
+@@ -2488,10 +2488,154 @@ Implementing function on some systems for PerlProc_popen_list()
+ =cut
+ */
+ 
++#ifdef __peos__
++/* PeOS has no fork: programs start with posix_spawn (system, `...`, open
++ * with a pipe). These take the words as mortal memory. */
++#include <spawn.h>
++
++extern char **environ;
++
++static char **
++peos_words(pTHX_ SV **from, SSize_t n)
++{
++    char **argv;
++    SSize_t i;
++
++    Newx(argv, n + 1, char *);
++    SAVEFREEPV(argv);
++    for (i = 0; i < n; i++)
++        argv[i] = from[i] ? savesvpv(from[i]) : savepvs("");
++    for (i = 0; i < n; i++)
++        SAVEFREEPV(argv[i]);
++    argv[n] = NULL;
++    return argv;
++}
++
++/* A command line: its words when it has nothing for the shell (as
++ * do_exec3), or sh -c. */
++static char **
++peos_command(pTHX_ const char *cmd)
++{
++    char **argv;
++    char *s = savepv(cmd);
++    const char *c;
++    int n = 0;
++
++    SAVEFREEPV(s);
++    while (isSPACE(*s))
++        s++;
++    for (c = s; isWORDCHAR(*c); c++) ;
++    if (*s && *c != '=' && !strpbrk(s, "$&*(){}[]'\";\\|?<>~`\n") && !strBEGINs(s, "exec ")
++        && !strBEGINs(s, ". "))
++    {
++        Newx(argv, strlen(s) / 2 + 2, char *);
++        SAVEFREEPV(argv);
++        while (*s) {
++            argv[n++] = s;
++            while (*s && !isSPACE(*s))
++                s++;
++            while (isSPACE(*s))
++                *s++ = '\0';
++        }
++        argv[n] = NULL;
++        return argv;
++    }
++    Newx(argv, 4, char *);
++    SAVEFREEPV(argv);
++    argv[0] = (char *)"sh";
++    argv[1] = (char *)"-c";
++    argv[2] = s;
++    argv[3] = NULL;
++    return argv;
++}
++
++/* file (or argv[0]) from PATH, its descriptor at taking what fd is (-1:
++ * none): the child's pid, or -1 and errno */
++static Pid_t
++peos_start(pTHX_ const char *file, char **argv, int fd, int at)
++{
++    posix_spawn_file_actions_t actions;
++    pid_t pid = -1;
++    int err;
++
++    if (!file)
++        file = strEQ(argv[0], "sh") ? PL_sh_path : argv[0];
++    err = posix_spawn_file_actions_init(&actions);
++    if (!err && fd >= 0)
++        err = posix_spawn_file_actions_adddup2(&actions, fd, at);
++    if (!err)
++        err = posix_spawnp(&pid, file, &actions, NULL, argv, environ);
++    posix_spawn_file_actions_destroy(&actions);
++    if (!err)
++        return pid;
++    if (ckWARN(WARN_EXEC))
++        warner(packWARN(WARN_EXEC), "Can't exec \"%s\": %s", file, Strerror(err));
++    errno = err;
++    return -1;
++}
++
++static int
++peos_run(pTHX_ const char *file, char **argv, bool nowait)
++{
++    Sigsave_t ihand, qhand;
++    Pid_t pid, result;
++    int status = 0;
++
++    PERL_FLUSHALL_FOR_CHILD;
++    pid = peos_start(aTHX_ file, argv, -1, -1);
++    if (pid < 0)
++        return -1;
++    if (nowait) {
++        PL_statusvalue = -1;    /* pp_system gives the value as it is */
++        return (int)pid;
++    }
++    rsignal_save(SIGINT, (Sighandler_t) SIG_IGN, &ihand);
++    rsignal_save(SIGQUIT, (Sighandler_t) SIG_IGN, &qhand);
++    do {
++        result = wait4pid(pid, &status, 0);
++    } while (result == -1 && errno == EINTR);
++    (void)rsignal_restore(SIGINT, &ihand);
++    (void)rsignal_restore(SIGQUIT, &qhand);
++    return result == -1 ? -1 : status;
++}
++
++static PerlIO *
++peos_popen(pTHX_ const char *mode, char **argv)
++{
++    const int mine = (*mode == 'w');    /* the end of the pipe Perl keeps */
++    int p[2];
++    Pid_t pid;
++    SV *sv;
++
++    PERL_FLUSHALL_FOR_CHILD;
++    if (TAINTING_get) {
++        taint_env();
++        taint_proper("Insecure %s%s", "EXEC");
++    }
++    if (PerlProc_pipe_cloexec(p) < 0)
++        return NULL;
++    pid = peos_start(aTHX_ NULL, argv, p[!mine], !mine);
++    PerlLIO_close(p[!mine]);
++    if (pid < 0) {
++        const int err = errno;
++        PerlLIO_close(p[mine]);
++        errno = err;
++        return NULL;
++    }
++    sv = *av_fetch(PL_fdpid, p[mine], TRUE);
++    SvUPGRADE(sv, SVt_IV);
++    SvIV_set(sv, pid);
++    PL_forkprocess = pid;
++    return PerlIO_fdopen(p[mine], mode);
++}
++#endif /* __peos__ */
++
+ PerlIO *
+ Perl_my_popen_list(pTHX_ const char *mode, int n, SV **args)
+ {
+-#if (!defined(DOSISH) || defined(HAS_FORK)) && !defined(OS2) && !defined(VMS) && !defined(__LIBCATAMOUNT__) && !defined(__amigaos4__)
++#if defined(__peos__)
++    return peos_popen(aTHX_ mode, peos_words(aTHX_ args, n));
++#elif (!defined(DOSISH) || defined(HAS_FORK)) && !defined(OS2) && !defined(VMS) && !defined(__LIBCATAMOUNT__) && !defined(__amigaos4__)
+     int p[2];
+     I32 This, that;
+     Pid_t pid;
+@@ -2642,8 +2786,56 @@ Perl_my_popen_list(pTHX_ const char *mode, int n, SV **args)
+ #endif
+ }
+ 
++#ifdef __peos__
++
++PerlIO *
++Perl_my_popen(pTHX_ const char *cmd, const char *mode)
++{
++    PERL_ARGS_ASSERT_MY_POPEN;
++    if (*cmd == '-' && cmd[1] == '\0')
++        croak("Can't fork: PeOS starts programs with spawn");
++    return peos_popen(aTHX_ mode, peos_command(aTHX_ cmd));
++}
++
++/* system() of one string */
++int
++Perl_do_spawn(pTHX_ char *cmd)
++{
++    PERL_ARGS_ASSERT_DO_SPAWN;
++    return peos_run(aTHX_ NULL, peos_command(aTHX_ cmd), FALSE);
++}
++
++int
++Perl_do_spawn_nowait(pTHX_ char *cmd)
++{
++    PERL_ARGS_ASSERT_DO_SPAWN_NOWAIT;
++    return peos_run(aTHX_ NULL, peos_command(aTHX_ cmd), TRUE);
++}
++
++/* system() of a list; "system 1, @words" (a number first) does not wait and
++ * gives the child's pid, as on OS/2 and Windows (IPC::Open3 uses it) */
++int
++Perl_do_aspawn(pTHX_ SV *really, SV **mark, SV **sp)
++{
++    bool nowait = FALSE;
++
++    PERL_ARGS_ASSERT_DO_ASPAWN;
++    if (sp > mark && SvNIOKp(mark[1]) && !SvPOKp(mark[1])) {
++        nowait = TRUE;
++        mark++;
++    }
++    if (sp <= mark) {
++        errno = EINVAL;
++        return -1;
++    }
++    return peos_run(aTHX_ really ? SvPV_nolen_const(really) : NULL,
++                    peos_words(aTHX_ mark + 1, sp - mark), nowait);
++}
++
++#endif /* __peos__ */
++
+     /* VMS' my_popen() is in VMS.c, same with OS/2 and AmigaOS 4. */
+-#if (!defined(DOSISH) || defined(HAS_FORK)) && !defined(VMS) && !defined(__LIBCATAMOUNT__) && !defined(__amigaos4__)
++#if !defined(__peos__) && (!defined(DOSISH) || defined(HAS_FORK)) && !defined(VMS) && !defined(__LIBCATAMOUNT__) && !defined(__amigaos4__)
+ 
+ /*
+ =for apidoc_section $io

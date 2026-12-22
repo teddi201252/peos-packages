@@ -1,0 +1,172 @@
+--- a/cnf/configure_type_sel.sh
++++ b/cnf/configure_type_sel.sh
+@@ -102,9 +102,9 @@
+ 	try_start
+ 	try_includes "stdint.h" "sys/types.h"
+ 	if [ "$uvsize" = 8 ]; then
+-		try_add "$uvtype foo = 0x8877665544332211;"
++		try_add "$uvtype foo = 0x3837363534333231;"
+ 	elif [ "$uvsize" = 4 ]; then
+-		try_add "$uvtype foo = 0x44332211;"
++		try_add "$uvtype foo = 0x34333231;"
+ 	elif [ -n "$uvsize" ]; then
+ 		result "unknown"
+ 		die "Cannot check byte order with uvsize=$uvsize"
+@@ -113,9 +113,10 @@
+ 		die "Cannot check byte order without known uvsize"
+ 	fi
+ 
+-	# Most targets use .data but PowerPC has .sdata instead
+-	if try_compile && try_objdump -j .data -j .sdata -s; then
+-		bo=`grep '11' try.out | grep '44' | sed -e 's/  .*//' -e 's/[^1-8]//g' -e 's/\([1-8]\)\1/\1/g'`
++	# the number's bytes are digits: read as they lie in the object
++	if try_compile; then
++		bo=`LC_ALL=C tr -c '0-9' '\n' < try$_o | sed -n -e 's/^.*\(12345678\).*/\1/p' -e 's/^.*\(87654321\).*/\1/p' | head -1`
++		test "$uvsize" = 4 && bo=`LC_ALL=C tr -c '0-9' '\n' < try$_o | sed -n -e 's/^.*\(1234\).*/\1/p' -e 's/^.*\(4321\).*/\1/p' | head -1`
+ 	else
+ 		bo=''
+ 	fi
+--- a/cnf/configure_version.sh
++++ b/cnf/configure_version.sh
+@@ -2,7 +2,7 @@
+ 
+ # setverpart name NAME
+ verpart() {
+-	q=`grep '#define' patchlevel.h | grep "$2" | head -1 | sed -r -e "s/#define $2\s+//" -e "s/\s.*//"`
++	q=`grep '#define' patchlevel.h | grep "$2" | head -1 | sed -r -e "s/#define $2[[:space:]]+//" -e "s/[[:space:]].*//"`
+ 	define $1 "$q"
+ }
+ 
+--- a/cnf/configure_tool.sh
++++ b/cnf/configure_tool.sh
+@@ -88,8 +88,8 @@
+ whichprog ar AR ar || die "Cannot find ar"
+ whichprog nm NM nm
+ whichprog ranlib RANLIB ranlib
+-whichprog readelf READELF readelf || die "Cannot find readelf"
+-whichprog objdump OBJDUMP objdump || die "Cannot find objdump"
++whichprog readelf READELF readelf || true
++whichprog objdump OBJDUMP objdump || true
+ 
+ # XXX: this looks wrong, but the usemmldlt code depends on $ld being able
+ # to compile try.c. What kind of moron could have written that. Oh wait.
+@@ -253,7 +253,15 @@
+ 		*-linux*)
+ 			define osname "linux"
+ 			result "Linux"
++			;;
++		*-peos*)
++			define osname "peos"
++			result "PeOS"
+ 			;;
++		*-darwin*)
++			define osname "darwin"
++			result "macOS"
++			;;
+ 		*-nto*)
+ 			define osname "nto"
+ 			result "QNX"
+--- a/cnf/configure_mods.sh
++++ b/cnf/configure_mods.sh
+@@ -108,7 +108,7 @@
+ }
+ 
+ definetrimspaces() {
+-	v=`echo "$2" | sed -r -e 's/\s+/ /g' -e 's/^\s+//' -e 's/\s+$//'`
++	v=`echo "$2" | sed -r -e 's/[[:space:]]+/ /g' -e 's/^[[:space:]]+//' -e 's/[[:space:]]+$//'`
+ 	define $1 "$v"
+ }
+ 
+--- a/cnf/configure_type.sh
++++ b/cnf/configure_type.sh
+@@ -19,9 +19,8 @@
+ 	resdef $1 'found' 'missing'
+ }
+ 
+-# XXX: this probably won't work on non-ELF hosts.
+-# TODO: add test for readelf usability, and switch
+-# to objdump if possible
++# The size is written as text in the object (SIZEOF=008=) and read back from
++# there: no readelf, any object format (a macOS host too).
+ 
+ # checksize symbol type includes
+ checksize() {
+@@ -31,6 +30,7 @@
+ 	try_start
+ 	try_includes $3
+ 	try_add "$2 foo;"
++	try_add "const char foo_size[] = { 'S','I','Z','E','O','F','=', '0' + sizeof($2) / 100 % 10, '0' + sizeof($2) / 10 % 10, '0' + sizeof($2) % 10, '=', 0 };"
+ 
+ 	if not try_compile; then
+ 		define $1 'undef'
+@@ -38,13 +38,7 @@
+ 		return
+ 	fi
+ 
+-	if not try_readelf --syms > try.out 2>>$cfglog; then
+-		result 'unknown'
+-		die "Cannot determine sizeof($2), use -D${1}size="
+-		return
+-	fi
+-
+-	result=`grep foo try.out | sed -r -e 's/.*: [0-9]+ +//' -e 's/ .*//' -e 's/^0+//g'`
++	result=`LC_ALL=C tr -c 'A-Z0-9=' '\n' < try$_o | sed -n -e 's/^.*SIZEOF=0*\([0-9][0-9]*\)=.*/\1/p' | head -1`
+ 	if [ -z "$result" ]; then
+ 		result "unknown"
+ 		die "Cannot determine sizeof($2)"
+--- a/Makefile
++++ b/Makefile
+@@ -9,7 +9,7 @@
+ # This is one of them; but dist/ExtUtils-ParseXS isn't.
+ XSUBPP = lib/ExtUtils/xsubpp
+ # For autodoc.pl below
+-MANIFEST_CH = $(shell sed -e 's/\s.*//' MANIFEST | grep '\.[ch]$$')
++MANIFEST_CH = $(shell sed -e 's/[[:space:]].*//' MANIFEST | grep '\.[ch]$$')
+ # cpan/Pod-Perldoc/Makefile does not accept PERL_CORE=1 in MM command line,
+ # it needs the value to be in $ENV
+ export PERL_CORE=1
+--- /dev/null
++++ b/cnf/hints/peos
+@@ -0,0 +1,25 @@
++# PeOS: libpeos-compat's calls, all in the C library the compiler links.
++# No fork (programs start with posix_spawn), no shared libraries.
++osname='peos'
++d_fork='undef'
++d_vfork='undef'
++d_pseudofork='undef'
++usedl='undef'
++libswanted=''
++d_procselfexe='undef'
++procselfexe='""'
++usemallocwrap='define'
++d_voidsig='define'
++d_nanosleep='define'
++d_clock_gettime='define'
++d_clock_getres='define'
++d_clock_nanosleep='undef'
++d_clock='define'
++st_ino_sign=1
++st_ino_size=8
++# Perl's own random numbers, and libpeos-compat's netdb.h
++drand01='Perl_drand48()'
++seedfunc='Perl_drand48_init'
++randseedtype='U32'
++netdb_name_type='const char *'
++d_tzname='define'
+--- /dev/null
++++ b/cnf/hints/darwin
+@@ -0,0 +1,14 @@
++# macOS as the machine that builds: what its miniperl needs
++d_voidsig='define'
++d_nanosleep='define'
++d_clock_gettime='define'
++d_clock_getres='define'
++d_clock_nanosleep='undef'
++d_clock='define'
++usemallocwrap='define'
++usedl='undef'
++libswanted=''
++d_procselfexe='undef'
++procselfexe='""'
++st_ino_sign=1
++st_ino_size=8
