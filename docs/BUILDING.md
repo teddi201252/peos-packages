@@ -40,6 +40,10 @@ scripts run on the build machine), `cmake_cross` writes CMake's toolchain
 file the same way. Both are in the recipes of GLib, libsoup, HarfBuzz,
 libpng and the other libraries WebKit's port needs.
 
+The packages are built on Linux and on macOS: a recipe edits a file with
+`sed_i <script> <file>` (macOS and GNU spell `sed -i` differently). A file
+installed outside `$PREFIX` stops the build.
+
 ## Trying a recipe
 
 `make test-atlas` builds a few packages, serves them to PeOS in QEMU with a

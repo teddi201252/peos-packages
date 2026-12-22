@@ -14,7 +14,7 @@ view="include lib"
 build() {
     # PeOS's programs are built without the stack protector (no
     # __stack_chk_guard to link): opus's own -fstack-protector-strong out
-    sed -i "s/additional_c_args += \['-fstack-protector-strong'\]/additional_c_args += []/" meson.build
+    sed_i "s/additional_c_args += \['-fstack-protector-strong'\]/additional_c_args += []/" meson.build
     local cross
     cross="$(meson_cross)"
     meson setup _b --cross-file "$cross" --prefix="$PREFIX" --buildtype=release \

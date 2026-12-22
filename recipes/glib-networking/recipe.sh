@@ -18,7 +18,12 @@ build() {
     # PeOS's root certificates are every *.pem in /system/certs (patches/)
     for p in "$RECIPE"/patches/*.patch; do [ -f "$p" ] && patch -p1 --quiet < "$p"; done
     # no translations (PeOS's texts are its own; their install fails here)
-    sed -i "/subdir('po')/d" meson.build
+    sed_i "/subdir('po')/d" meson.build
+    # the modules' folder is this package's: GLib's .pc gives it with the
+    # build's sysroot in front with a newer pkgconf (3.0), without it with
+    # an older one
+    sed_i "s|^assert(gio_module_dir != .*|gio_module_dir = '$PREFIX/lib/gio/modules'|" meson.build
+    grep -q "^gio_module_dir = '$PREFIX/lib/gio/modules'" meson.build
     cross="$(meson_cross)"
     meson setup _b --cross-file "$cross" --prefix="$PREFIX" --buildtype=release \
         -Dgnutls=disabled -Dopenssl=enabled -Dlibproxy=disabled -Dgnome_proxy=disabled -Denvironment_proxy=disabled \

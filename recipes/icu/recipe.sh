@@ -18,7 +18,7 @@ build() {
     local s="$PWD/source"
     # PeOS is a platform of the Linux kind for ICU's makefiles (static
     # libraries, GCC's flags)
-    sed -i 's/^\*-\*-linux\*|\*-\*-gnu|/*-*-peos*|*-*-linux*|*-*-gnu|/' "$s/configure"
+    sed_i 's/^\*-\*-linux\*|\*-\*-gnu|/*-*-peos*|*-*-linux*|*-*-gnu|/' "$s/configure"
     mkdir -p _host _peos
     ( cd _host && env -u CC -u CXX -u CFLAGS -u CXXFLAGS -u AR -u RANLIB -u DESTDIR -u TARGET \
         "$s/configure" --disable-tests --disable-samples --disable-extras --disable-icuio --disable-layoutex \

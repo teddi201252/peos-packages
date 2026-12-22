@@ -13,7 +13,7 @@ sha256=d83366a8b18ed79fcd8225bf5711bf7091edde40728b6a490b8ad0a7c012efd7
 view="include lib"
 
 build() {
-    sed -i 's/\*-\*-gnu\* | \*-\*-linux-gnu\* |/*-*-gnu* | *-*-peos* | *-*-linux-gnu* |/' configure
+    sed_i 's/\*-\*-gnu\* | \*-\*-linux-gnu\* |/*-*-gnu* | *-*-peos* | *-*-linux-gnu* |/' configure
     NM="$TC/x86_64-peos-nm" ./configure --host="$HOST" --build="$BUILD" --prefix="$PREFIX" \
         --disable-shared --enable-static --disable-nls --disable-doc --disable-tests --disable-languages
     env -u MAKEFLAGS make -j"$JOBS"
