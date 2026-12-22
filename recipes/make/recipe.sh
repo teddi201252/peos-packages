@@ -9,7 +9,7 @@ source_dir=.
 view=bin
 
 build() {
-    "$PEOS/userland/ports/make/build.sh" all
+    sh "$PEOS/userland/ports/make/build.sh" all
     mkdir -p "$DESTDIR$PREFIX/bin"
     cp "$PEOS/build/make/out/make" "$DESTDIR$PREFIX/bin/make"
 }

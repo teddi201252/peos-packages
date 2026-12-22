@@ -10,7 +10,7 @@ source_dir=.
 view=bin
 
 build() {
-    [ -x "$PEOS/build/cpython/root/system/sdk/python/bin/python3.15" ] || "$PEOS/userland/ports/cpython/build.sh" all
+    [ -x "$PEOS/build/cpython/root/system/sdk/python/bin/python3.15" ] || sh "$PEOS/userland/ports/cpython/build.sh" all
     mkdir -p "$DESTDIR$PREFIX"
     cp -R "$PEOS/build/cpython/root/system/sdk/python/." "$DESTDIR$PREFIX/"
     ln -sf python3.15 "$DESTDIR$PREFIX/bin/python3"

@@ -17,7 +17,7 @@ build() {
     # built here when missing, or older than a file of the port
     if [ ! -f "$M/libGL-peos.a" ] || [ ! -f "$M/drm/libdrm.a" ] ||
         [ -n "$(find "$PEOS/userland/ports/mesa" -type f -newer "$M/libGL-peos.a" | head -1)" ]; then
-        bash "$PEOS/userland/ports/mesa/build.sh" all
+        sh "$PEOS/userland/ports/mesa/build.sh" all
     fi
     mkdir -p "$P/include/GL" "$P/include/KHR" "$P/lib/pkgconfig"
     cp "$M/mesa-$version/include/GL/gl.h" "$M/mesa-$version/include/GL/glext.h" "$P/include/GL/"

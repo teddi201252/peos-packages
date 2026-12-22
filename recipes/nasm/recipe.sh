@@ -8,7 +8,7 @@ source_dir=.
 view=bin
 
 build() {
-    "$PEOS/userland/ports/nasm/build.sh" all
+    sh "$PEOS/userland/ports/nasm/build.sh" all
     mkdir -p "$DESTDIR$PREFIX/bin"
     cp "$PEOS/build/nasm/out/nasm" "$DESTDIR$PREFIX/bin/nasm"
 }

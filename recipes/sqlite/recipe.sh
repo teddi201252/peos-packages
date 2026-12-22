@@ -9,11 +9,11 @@ url=https://www.sqlite.org/2026/sqlite-autoconf-3550000.tar.gz
 sha256=1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8
 
 build() {
-    local defs=(-DSQLITE_OMIT_LOAD_EXTENSION '-DSQLITE_DEFAULT_UNIX_VFS="unix-dotfile"' -DSQLITE_THREADSAFE=1
-                -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_MATH_FUNCTIONS)
-    $CC $CFLAGS "${defs[@]}" -c sqlite3.c -o sqlite3.o
+    set -- -DSQLITE_OMIT_LOAD_EXTENSION '-DSQLITE_DEFAULT_UNIX_VFS="unix-dotfile"' -DSQLITE_THREADSAFE=1 \
+        -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_MATH_FUNCTIONS
+    $CC $CFLAGS "$@" -c sqlite3.c -o sqlite3.o
     $AR rcs libsqlite3.a sqlite3.o
-    $CC $CFLAGS "${defs[@]}" shell.c sqlite3.o -o sqlite3
+    $CC $CFLAGS "$@" shell.c sqlite3.o -o sqlite3
     mkdir -p "$DESTDIR$PREFIX/bin" "$DESTDIR$PREFIX/include" "$DESTDIR$PREFIX/lib/pkgconfig"
     cp sqlite3 "$DESTDIR$PREFIX/bin/"
     cp sqlite3.h sqlite3ext.h "$DESTDIR$PREFIX/include/"

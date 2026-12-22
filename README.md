@@ -36,7 +36,7 @@ interrupted one is cleaned by the next `atlas` (or `atlas repair`).
 
 ## Writing a recipe
 
-A recipe is `recipes/<name>/recipe.sh`, a bash file:
+A recipe is `recipes/<name>/recipe.sh`, a shell file (plain `sh`):
 
 ```sh
 name=zlib

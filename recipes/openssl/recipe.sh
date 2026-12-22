@@ -10,8 +10,8 @@ source_dir=.
 view="include lib"
 
 build() {
-    "$PEOS/userland/ports/openssl/build.sh" fetch
-    "$PEOS/userland/ports/openssl/build.sh" build
+    sh "$PEOS/userland/ports/openssl/build.sh" fetch
+    sh "$PEOS/userland/ports/openssl/build.sh" build
     local t="$PEOS/build/packages/work/openssl/usr-stage"
     rm -rf "$t"
     (cd "$PEOS/build/openssl/openssl-$version" && env -u MAKEFLAGS make install_dev DESTDIR="$t")

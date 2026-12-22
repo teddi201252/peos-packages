@@ -10,7 +10,7 @@ source_dir=.
 view="include lib"
 
 build() {
-    "$PEOS/userland/ports/sdl3/build.sh" build
+    sh "$PEOS/userland/ports/sdl3/build.sh" build
     local t="$PEOS/build/packages/work/sdl3/usr-stage"
     rm -rf "$t"
     env -u DESTDIR cmake --install "$PEOS/build/sdl3/build" --prefix "$t/usr"

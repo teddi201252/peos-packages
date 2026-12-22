@@ -9,8 +9,8 @@ source_dir=.
 view="include lib"
 
 build() {
-    "$PEOS/userland/ports/freetype/build.sh" fetch
-    "$PEOS/userland/ports/freetype/build.sh" build
+    sh "$PEOS/userland/ports/freetype/build.sh" fetch
+    sh "$PEOS/userland/ports/freetype/build.sh" build
     local t="$PEOS/build/packages/work/freetype/usr-stage"
     rm -rf "$t"
     DESTDIR="$t" cmake --install "$PEOS/build/freetype/peos"
