@@ -35,7 +35,8 @@ build() {
     # folders, which Dir[] would go by; what a cross configure cannot try, said)
     ./configure --host="$HOST" --build="$BUILD" --prefix="$PREFIX" --with-baseruby="$(command -v ruby)" \
         --disable-shared --with-static-linked-ext --disable-dln --disable-yjit --disable-zjit \
-        --disable-install-doc --without-gmp --with-coroutine=amd64 \
+        --disable-install-doc --without-gmp --with-coroutine=amd64 --with-mantype=man --without-git \
+        NM="${AR%ar}nm" OBJDUMP="${AR%ar}objdump" OBJCOPY="${AR%ar}objcopy" LD="${AR%ar}ld" AS="${AR%ar}as" \
         --with-libyaml-dir="$yaml" --with-zlib-dir="$zlib" \
         optflags=-O2 debugflags= \
         ac_cv_func_fork=no ac_cv_func_fork_works=no ac_cv_func_vfork=no \
@@ -54,6 +55,7 @@ build() {
     env -u MAKEFLAGS RUBYLIB="$PWD/lib" make install DESTDIR="$DESTDIR" \
         INSTRUBY='$(SUDO) $(INSTRUBY_ENV) $(MINIRUBY) -I$(srcdir)/lib -r./$(arch)-fake $(tooldir)/rbinstall.rb'
     rm -r "$DESTDIR$PREFIX/lib/ruby/4.0.0/rubygems/defaults"
+    rm -rf "$DESTDIR$PREFIX/share/man"   # (compressed only where there is a gzip)
     "$STRIP" "$DESTDIR$PREFIX/bin/ruby"
     # who built it is not in the package: the compiler of the ports SDK is
     # x86_64-peos-gcc in the PATH, here and there
@@ -61,7 +63,8 @@ build() {
     sed -e "s#${CC%% *}#x86_64-peos-gcc#g" -e "s#${CXX%% *}#x86_64-peos-g++#g" -e "s#${AR%ar}#x86_64-peos-#g" \
         -e "s# --sysroot=$SYSROOT##g" -e 's# -ffile-prefix-map=[^ "]*##g' \
         -e 's#^\(  CONFIG\["configure_args"\] = \).*#\1""#' -e 's#^\(  CONFIG\["build[a-z_]*"\] = \).*#\1"x86_64-pc-peos"#' \
-        -e 's#^\(  CONFIG\["\(INSTALL\|SHELL\|EGREP\|GREP\|MKDIR_P\)"\] = \).*install -c.*#\1"install -c"#' "$rc" > rbconfig.new
+        -e 's#^\(  CONFIG\["INSTALL"\] = \).*#\1"install -c"#' -e 's#^\(  CONFIG\["CHDIR"\] = \).*#\1"cd"#' \
+        -e 's#^\(  CONFIG\["ECHO_N"\] = \).*#\1"-n"#' -e 's#^\(  CONFIG\["ECHO_C"\] = \).*#\1""#' "$rc" > rbconfig.new
     cat rbconfig.new > "$rc"
     ! grep -n "$PEOS\|darwin\|linux\|homebrew" "$rc" || { echo "ruby: rbconfig.rb names the machine that built it"; return 1; }
 }
