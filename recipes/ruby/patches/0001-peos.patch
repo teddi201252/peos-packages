@@ -1,0 +1,134 @@
+--- a/peos_spawn.h
++++ b/peos_spawn.h
+@@ -0,0 +1,45 @@
++#ifndef PEOS_SPAWN_H
++#define PEOS_SPAWN_H
++/* PeOS has no fork: programs start with posix_spawn, which spawnv, spawnl
++ * and spawn are here (process.c, io.c). What a program is to have, its
++ * descriptors, folder and environment, is set in this process before and put
++ * back after, as on the other systems with spawnv alone; the descriptors
++ * with FD_CLOEXEC stay here. No groups and no text files either. */
++#include <errno.h>
++#include <grp.h>
++#include <spawn.h>
++#include <stddef.h>
++#include <sys/types.h>
++
++extern char **environ;
++
++#define HAVE_SPAWNV 1
++#ifndef P_NOWAIT
++# define P_NOWAIT 1
++#endif
++#ifndef NGROUPS_MAX
++# define NGROUPS_MAX 32
++#endif
++#define setmode(fd, mode) ((void)(fd), 0)
++
++static inline pid_t
++spawnv(int mode, const char *prog, const void *argv)   /* the callers differ in const */
++{
++    pid_t pid;
++    int err = posix_spawnp(&pid, prog, NULL, NULL, (char *const *)argv, environ);
++    if (err) {
++        errno = err;
++        return -1;
++    }
++    return pid;
++}
++
++static inline pid_t
++peos_spawn_sh(const char *shell, const char *str)
++{
++    const char *argv[] = {"sh", "-c", str, NULL};
++    return spawnv(P_NOWAIT, shell, argv);
++}
++#define spawnl(mode, shell, sh, c, str, end) peos_spawn_sh((shell), (str))
++#define spawn(mode, str) peos_spawn_sh("/bin/sh", (str))
++#endif
+--- a/process.c
++++ b/process.c
+@@ -114,6 +114,9 @@
+ #include "ruby/st.h"
+ #include "ruby/thread.h"
+ #include "ruby/util.h"
++#ifdef __peos__
++#include "peos_spawn.h"
++#endif
+ #include "ractor_core.h"
+ #include "vm_core.h"
+ #include "vm_sync.h"
+--- a/io.c
++++ b/io.c
+@@ -144,6 +144,9 @@
+ #include "ruby/thread.h"
+ #include "ruby/util.h"
+ #include "ruby_atomic.h"
++#ifdef __peos__
++#include "peos_spawn.h"
++#endif
+ #include "ruby/ractor.h"
+ 
+ #if !USE_POLL
+--- a/file.c
++++ b/file.c
+@@ -180,6 +180,9 @@
+ #include "ruby/encoding.h"
+ #include "ruby/thread.h"
+ #include "ruby/util.h"
++#ifdef __peos__
++#include "peos_spawn.h"
++#endif
+ 
+ #define UIANY2NUM(x) \
+     ((sizeof(x) <= sizeof(unsigned int)) ? \
+--- a/thread_pthread.c
++++ b/thread_pthread.c
+@@ -2622,7 +2622,9 @@
+ {
+     RUBY_DEBUG_LOG("th:%u thread_id:%p", rb_th_serial(th), (void *)th->nt->thread_id);
+ 
++#ifndef __peos__   /* no signals: the call the thread waits in ends by itself */
+     pthread_kill(th->nt->thread_id, SIGVTALRM);
++#endif
+ }
+ 
+ static void
+--- a/mini_builtin.c
++++ b/mini_builtin.c
+@@ -106,6 +106,15 @@
+ VALUE
+ rb_define_gem_modules(VALUE _a, VALUE _b)
+ {
++#ifdef __peos__   // the ruby itself, cross-built: this file is in it (builtin.c)
++    const rb_box_gem_flags_t *flags = (const rb_box_gem_flags_t *)_a;
++    if (flags->gem) {
++        rb_define_module("Gem");
++        if (flags->error_highlight) rb_define_module("ErrorHighlight");
++        if (flags->did_you_mean) rb_define_module("DidYouMean");
++        if (flags->syntax_suggest) rb_define_module("SyntaxSuggest");
++    }
++#endif
+     // do nothing - moniruby doesn't load gem_prelude.rb.
+     return Qnil;
+ }
+@@ -113,5 +122,8 @@
+ void
+ rb_load_gem_prelude(VALUE _)
+ {
++#ifdef __peos__
++    rb_iseq_eval(rb_iseq_check(builtin_iseq_load("gem_prelude", NULL)), (const rb_box_t *)_);
++#endif
+     // do nothing - miniruby doesn't support loading RubyGems.
+ }
+--- a/builtin.c
++++ b/builtin.c
+@@ -129,7 +129,7 @@
+ Init_builtin_features(void)
+ {
+ 
+-#ifdef BUILTIN_BINARY_SIZE
++#if defined BUILTIN_BINARY_SIZE || defined __peos__
+ 
+     rb_load_gem_prelude((VALUE)rb_root_box());
+ 
