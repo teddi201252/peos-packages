@@ -15,11 +15,17 @@ build_depends="libyaml zlib"
 view=bin
 
 build() {
+    # (the install runs this Ruby's own library, Pathname among it: with an
+    # older one it stops at the end of the build)
+    ruby -e 'exit RUBY_VERSION.start_with?("4.0.")' ||
+        { echo "ruby: it is built by a Ruby 4.0, here there is: $(ruby -v 2>&1) (sh tools/host_tools.sh makes one)"; return 1; }
     patch -p1 --quiet < "$RECIPE/patches/0001-peos.patch"
     cp "$CONFIG_SUB" tool/config.sub
-    # extensions for Ruby's own tests, the one that is all fork (pty), and
-    # the gems with a part in C: a shared library each
-    rm -rf ext/-test- ext/pty
+    # extensions for Ruby's own tests, the one that is all fork (pty), socket
+    # and openssl (not yet; with an OpenSSL left in the sysroot by another port
+    # it went in, on that machine only: 2026-12-24), and the gems with a part
+    # in C: a shared library each
+    rm -rf ext/-test- ext/pty ext/socket ext/openssl
     local g d yaml zlib
     for g in bigdecimal-4.0.1 debug-1.11.1 fiddle-1.1.8 nkf-0.2.0 racc-1.8.1 rbs-3.10.0 syslog-0.3.0 win32ole-1.9.2; do
         [ -f "gems/$g.gem" ] || { echo "ruby: no gem $g"; return 1; }
@@ -64,6 +70,8 @@ build() {
         -e "s# --sysroot=$SYSROOT##g" -e 's# -ffile-prefix-map=[^ "]*##g' \
         -e 's#^\(  CONFIG\["configure_args"\] = \).*#\1""#' -e 's#^\(  CONFIG\["build[a-z_]*"\] = \).*#\1"x86_64-pc-peos"#' \
         -e 's#^\(  CONFIG\["INSTALL"\] = \).*#\1"install -c"#' -e 's#^\(  CONFIG\["CHDIR"\] = \).*#\1"cd"#' \
+        -e 's#^\(  CONFIG\["SHELL"\] = \).*#\1"/bin/sh"#' -e 's#^\(  CONFIG\["M[AKE]*DIR[S_P]*"\] = \).*#\1"mkdir -p"#' \
+        -e 's#^\(  CONFIG\["RMDIR"\] = \).*#\1"rmdir"#' -e 's#^\(  CONFIG\["RMDIRS"\] = \).*#\1"rmdir -p"#' \
         -e 's#^\(  CONFIG\["ECHO_N"\] = \).*#\1"-n"#' -e 's#^\(  CONFIG\["ECHO_C"\] = \).*#\1""#' "$rc" > rbconfig.new
     cat rbconfig.new > "$rc"
     ! grep -n "$PEOS\|darwin\|linux\|homebrew" "$rc" || { echo "ruby: rbconfig.rb names the machine that built it"; return 1; }
