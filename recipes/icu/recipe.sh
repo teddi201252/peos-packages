@@ -21,15 +21,21 @@ build() {
     sed_i 's/^\*-\*-linux\*|\*-\*-gnu|/*-*-peos*|*-*-linux*|*-*-gnu|/' "$s/configure"
     # (static for this machine too: PeOS, where it may be, has no shared ones)
     # (the data as an object file, written by ICU itself, on PeOS too)
-    sed_i 's/^#if U_PLATFORM_IS_LINUX_BASED && U_HAVE_ELF_H/#if (U_PLATFORM_IS_LINUX_BASED || defined(__peos__)) \&\& U_HAVE_ELF_H/' "$s/tools/toolutil/pkg_genc.cpp"
-    grep -q 'defined(__peos__)) && U_HAVE_ELF_H' "$s/tools/toolutil/pkg_genc.cpp"
-    sed_i 's/^#if defined(WINDOWS_WITH_MSVC) || U_PLATFORM_IS_LINUX_BASED$/& || defined(__peos__)/' "$s/tools/toolutil/pkg_genc.h"
-    grep -q 'LINUX_BASED || defined(__peos__)' "$s/tools/toolutil/pkg_genc.h"
-    sed_i 's/^#if U_PLATFORM_IS_LINUX_BASED$/& || defined(__peos__)/' "$s/tools/pkgdata/pkgdata.cpp"
-    grep -q 'LINUX_BASED || defined(__peos__)' "$s/tools/pkgdata/pkgdata.cpp"
+    sed_i 's/^#if U_PLATFORM_IS_LINUX_BASED && U_HAVE_ELF_H/#if (U_PLATFORM_IS_LINUX_BASED || defined(__peos__) || defined(__APPLE__)) \&\& U_HAVE_ELF_H/' "$s/tools/toolutil/pkg_genc.cpp"
+    grep -q 'defined(__APPLE__)) && U_HAVE_ELF_H' "$s/tools/toolutil/pkg_genc.cpp"
+    sed_i 's/^#if defined(WINDOWS_WITH_MSVC) || U_PLATFORM_IS_LINUX_BASED$/& || defined(__peos__) || defined(__APPLE__)/' "$s/tools/toolutil/pkg_genc.h"
+    grep -q 'LINUX_BASED || defined(__peos__) || defined(__APPLE__)' "$s/tools/toolutil/pkg_genc.h"
+    sed_i 's/^#if U_PLATFORM_IS_LINUX_BASED$/& || defined(__peos__) || defined(__APPLE__)/' "$s/tools/pkgdata/pkgdata.cpp"
+    grep -q 'LINUX_BASED || defined(__peos__) || defined(__APPLE__)' "$s/tools/pkgdata/pkgdata.cpp"
+    # (and on a Mac, which has no elf.h: PeOS's; else it wrote the data as
+    # 4,322 small objects, the same data in another archive)
+    local elf=""
+    if [ "$(uname -s)" = Darwin ]; then
+        mkdir -p _elf && cp "$PEOS/userland/compat/include/elf.h" _elf/ && elf="CPPFLAGS=-I$PWD/_elf"
+    fi
     mkdir -p _host _peos
     ( cd _host && env -u CC -u CXX -u CFLAGS -u CXXFLAGS -u AR -u RANLIB -u DESTDIR -u TARGET \
-        "$s/configure" --build="$BUILD" --enable-static --disable-shared --disable-tests --disable-samples --disable-extras --disable-icuio --disable-layoutex \
+        "$s/configure" --build="$BUILD" --enable-static --disable-shared --disable-tests --disable-samples --disable-extras --disable-icuio --disable-layoutex $elf \
         && env -u DESTDIR -u TARGET make -j"$JOBS" )
     ( cd _peos && "$s/configure" --host="$HOST" --build="$BUILD" --prefix="$PREFIX" --with-cross-build="$PWD/../_host" \
         --enable-static --disable-shared --disable-tools --disable-tests --disable-samples --disable-extras \
