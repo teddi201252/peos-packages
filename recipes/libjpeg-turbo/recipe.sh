@@ -16,5 +16,7 @@ build() {
         -DCMAKE_ASM_NASM_COMPILER=nasm
     cmake --build _b -j "$JOBS"
     DESTDIR="$DESTDIR" cmake --install _b
+    # NASM leaves the path of each source in its object
+    "$STRIP" --strip-unneeded "$DESTDIR$PREFIX"/lib/*.a
     rm -rf "$DESTDIR$PREFIX/share/doc" "$DESTDIR$PREFIX/share/man"
 }

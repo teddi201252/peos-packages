@@ -1,0 +1,197 @@
+--- a/src/filter.c	2026-12-22 22:11:58.584862500 +0100
++++ b/src/filter.c	2026-12-22 22:12:52.647347100 +0100
+@@ -121,6 +121,117 @@
+ 	return f;
+ }
+ 
++#ifdef __peos__
++#define FLEX_NO_FORK 1
++#endif
++#ifdef FLEX_NO_FORK
++/* PeOS has no fork: a chain is not a line of processes joined by pipes. What
++ * is written to stdout goes to a temporary file, and filter_finish_chain runs
++ * the filters one after the other, each from the file the one before wrote:
++ * the inner ones as calls, m4 with posix_spawn. The header's chain is started
++ * while the C file's one runs: at most two are open.
++ */
++#include <spawn.h>
++#include <fcntl.h>
++extern char **environ;
++
++#define TMP_NAME 256
++static struct {
++	struct filter *chain;
++	int     dest;		/* where the last filter writes */
++	char    in[TMP_NAME];	/* what the first one reads */
++} pending[2];
++static int npending = 0;
++
++static int filter_temp (char *name)
++{
++	const char *dir = getenv ("TMPDIR");
++	int     fd;
++
++	if (!dir || !*dir || strlen (dir) > TMP_NAME - 20)
++		dir = "/tmp";
++	snprintf (name, TMP_NAME, "%s/flexXXXXXX", dir);
++	if ((fd = mkstemp (name)) == -1)
++		lerr_fatal (_("could not create %s"), name);
++	return fd;
++}
++
++static void filter_stdout_to (int fd)
++{
++	fflush (stdout);
++	if (dup2 (fd, fileno (stdout)) == -1)
++		flexfatal (_("dup2(fd,1)"));
++	close (fd);
++	clearerr (stdout);
++}
++
++bool filter_apply_chain (struct filter * chain)
++{
++	int     fd;
++
++	if (!chain)
++		return true;
++	if (npending == 2)
++		flexfatal (_("too many chains"));
++	fflush (stdout);
++	fd = filter_temp (pending[npending].in);
++	pending[npending].chain = chain;
++	if ((pending[npending].dest = dup (fileno (stdout))) == -1)
++		flexfatal (_("dup(1) failed"));
++	npending++;
++	filter_stdout_to (fd);
++	return true;
++}
++
++/* Runs the last chain applied; false when a program of it failed. */
++bool filter_finish_chain (bool run)
++{
++	struct filter *f;
++	char    in[TMP_NAME], out[TMP_NAME];
++	int     dest, status = 0;
++	bool    ok = true;
++
++	if (npending == 0)
++		return true;
++	npending--;
++	f = pending[npending].chain;
++	dest = pending[npending].dest;
++	strcpy (in, pending[npending].in);
++	fflush (stdout);
++
++	for (; run && ok && f; f = f->next) {
++		out[0] = '\0';
++		filter_stdout_to (f->next ? filter_temp (out) : dest);
++		if (f->filter_func) {
++			if (freopen (in, "r", stdin) == NULL)
++				lerr_fatal (_("could not read %s"), in);
++			ok = f->filter_func (f) != -1;
++			fflush (stdout);
++		}
++		else {
++			posix_spawn_file_actions_t fa;
++			pid_t   pid;
++
++			posix_spawn_file_actions_init (&fa);
++			posix_spawn_file_actions_addopen (&fa, 0, in, O_RDONLY, 0);
++			posix_spawn_file_actions_adddup2 (&fa, fileno (stdout), 1);
++			if (posix_spawnp (&pid, f->argv[0], &fa, NULL, (char **) f->argv, environ) != 0) {
++				unlink (in);
++				if (out[0])
++					unlink (out);
++				lerr_fatal (_("exec of %s failed"), f->argv[0]);
++			}
++			posix_spawn_file_actions_destroy (&fa);
++			ok = waitpid (pid, &status, 0) == pid && WIFEXITED (status) && WEXITSTATUS (status) == 0;
++		}
++		unlink (in);
++		strcpy (in, out);
++	}
++	if (in[0])
++		unlink (in);
++	return ok;
++}
++#else
+ /** Fork and exec entire filter chain.
+  *  @param chain The head of the chain.
+  *  @return true on success.
+@@ -197,6 +308,7 @@
+ 
+ 	return true;
+ }
++#endif
+ 
+ /** Truncate the chain to max_len number of filters.
+  * @param chain the current chain.
+@@ -243,7 +355,8 @@
+ 	 * stdout, and fork the rest of the chain again.
+ 	 */
+ 
+-	if ((to_cfd = dup (1)) == -1)
++	fflush (stdout);
++	if ((to_cfd = dup (fileno (stdout))) == -1)
+ 		flexfatal (_("dup(1) failed"));
+ 	to_c = fdopen (to_cfd, "w");
+ 
+@@ -308,7 +421,11 @@
+ 			lerr (_("error writing output file %s"),
+ 				(char *) chain->extra);
+ 
++#ifdef FLEX_NO_FORK
++		else if (!filter_finish_chain (true))
++#else
+ 		else if (fclose (to_h))
++#endif
+ 			lerr (_("error closing output file %s"),
+ 				(char *) chain->extra);
+ 	}
+@@ -322,9 +439,11 @@
+ 		lerr (_("error closing output file %s"),
+ 			outfilename ? outfilename : "<stdout>");
+ 
++#ifndef FLEX_NO_FORK
+ 	while (wait (0) > 0) ;
+ 
+ 	FLEX_EXIT (0);
++#endif
+ 	return 0;
+ }
+ 
+@@ -425,9 +544,11 @@
+ 		lerr (_("error writing output file %s"),
+ 			outfilename ? outfilename : "<stdout>");
+ 
++#ifndef FLEX_NO_FORK
+ 	else if (fclose (stdout))
+ 		lerr (_("error closing output file %s"),
+ 			outfilename ? outfilename : "<stdout>");
++#endif
+ 
+ 	return 0;
+ }
+--- a/src/flexdef.h	2026-12-22 22:11:58.583861000 +0100
++++ b/src/flexdef.h	2026-12-22 22:12:52.648346800 +0100
+@@ -1122,6 +1122,7 @@
+ 				  int (*filter_func) (struct filter *),
+                   void *extra);
+ extern bool filter_apply_chain(struct filter * chain);
++extern bool filter_finish_chain(bool run);	/* where there is no fork (filter.c) */
+ extern int filter_truncate(struct filter * chain, int max_len);
+ extern int filter_tee_header(struct filter *chain);
+ extern int filter_fix_linedirs(struct filter *chain);
+--- a/src/main.c	2026-12-22 22:11:58.654509400 +0100
++++ b/src/main.c	2026-12-22 22:12:52.648346800 +0100
+@@ -148,6 +148,10 @@
+ 	 */
+ 	exit_status = setjmp (flex_main_jmp_buf);
+ 	if (exit_status){
++#if defined(__peos__) || defined(FLEX_NO_FORK)
++        if (!filter_finish_chain (exit_status == 1) && exit_status <= 1)
++            exit_status = 2;
++#endif
+         if (stdout && !_stdout_closed && !ferror(stdout)){
+             fflush(stdout);
+             fclose(stdout);

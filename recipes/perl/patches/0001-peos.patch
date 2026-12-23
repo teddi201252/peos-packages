@@ -48,6 +48,36 @@ index 77aa19b..e6bab0e 100644
  	      # might be using, say, Intel's icc
 diff --git a/ext/IPC-Open3/lib/IPC/Open3.pm b/ext/IPC-Open3/lib/IPC/Open3.pm
 index 9b506cf..f4afdc5 100644
+--- a/ext/ExtUtils-Miniperl/lib/ExtUtils/Miniperl.pm
++++ b/ext/ExtUtils-Miniperl/lib/ExtUtils/Miniperl.pm
+@@ -179,11 +179,26 @@
+ 
+ EOF!HEAD
+ 
+-    print $fh xsi_protos(@exts), <<'EOT', xsi_body(@exts), "}\n";
++    # PeOS has no shared libraries, so no DynaLoader; the modules ask
++    # whether it is there to know that this perl is not miniperl (re, Cwd, if)
++    print $fh xsi_protos(@exts), <<'EOP', <<'EOT', xsi_body(@exts), "}\n";
++
++#ifdef __peos__
++static XS(peos_boot_DynaLoader)
++{
++    dXSARGS;
++    PERL_UNUSED_VAR(items);
++    XSRETURN_EMPTY;
++}
++#endif
++EOP
+ 
+ static void
+ xs_init(pTHX)
+ {
++#ifdef __peos__
++    newXS("DynaLoader::boot_DynaLoader", peos_boot_DynaLoader, __FILE__);
++#endif
+ EOT
+ 
+     if ($real) {
 --- a/ext/IPC-Open3/lib/IPC/Open3.pm
 +++ b/ext/IPC-Open3/lib/IPC/Open3.pm
 @@ -241,7 +241,7 @@ sub xfileno {

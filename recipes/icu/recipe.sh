@@ -19,13 +19,23 @@ build() {
     # PeOS is a platform of the Linux kind for ICU's makefiles (static
     # libraries, GCC's flags)
     sed_i 's/^\*-\*-linux\*|\*-\*-gnu|/*-*-peos*|*-*-linux*|*-*-gnu|/' "$s/configure"
+    # (static for this machine too: PeOS, where it may be, has no shared ones)
+    # (the data as an object file, written by ICU itself, on PeOS too)
+    sed_i 's/^#if U_PLATFORM_IS_LINUX_BASED && U_HAVE_ELF_H/#if (U_PLATFORM_IS_LINUX_BASED || defined(__peos__)) \&\& U_HAVE_ELF_H/' "$s/tools/toolutil/pkg_genc.cpp"
+    grep -q 'defined(__peos__)) && U_HAVE_ELF_H' "$s/tools/toolutil/pkg_genc.cpp"
+    sed_i 's/^#if defined(WINDOWS_WITH_MSVC) || U_PLATFORM_IS_LINUX_BASED$/& || defined(__peos__)/' "$s/tools/toolutil/pkg_genc.h"
+    grep -q 'LINUX_BASED || defined(__peos__)' "$s/tools/toolutil/pkg_genc.h"
+    sed_i 's/^#if U_PLATFORM_IS_LINUX_BASED$/& || defined(__peos__)/' "$s/tools/pkgdata/pkgdata.cpp"
+    grep -q 'LINUX_BASED || defined(__peos__)' "$s/tools/pkgdata/pkgdata.cpp"
     mkdir -p _host _peos
     ( cd _host && env -u CC -u CXX -u CFLAGS -u CXXFLAGS -u AR -u RANLIB -u DESTDIR -u TARGET \
-        "$s/configure" --disable-tests --disable-samples --disable-extras --disable-icuio --disable-layoutex \
+        "$s/configure" --build="$BUILD" --enable-static --disable-shared --disable-tests --disable-samples --disable-extras --disable-icuio --disable-layoutex \
         && env -u DESTDIR -u TARGET make -j"$JOBS" )
     ( cd _peos && "$s/configure" --host="$HOST" --build="$BUILD" --prefix="$PREFIX" --with-cross-build="$PWD/../_host" \
         --enable-static --disable-shared --disable-tools --disable-tests --disable-samples --disable-extras \
         --disable-icuio --disable-layoutex --disable-dyload --with-data-packaging=static \
         && env -u TARGET make -j"$JOBS" && env -u TARGET make install )
+    # the data, not the empty stand-in it is built with (32 MB)
+    [ "$(wc -c < "$DESTDIR$PREFIX/lib/libicudata.a")" -gt 20000000 ] || { echo "icu: libicudata.a has no data"; return 1; }
     rm -rf "$DESTDIR$PREFIX/share/man" "$DESTDIR$PREFIX/lib/icu" "$DESTDIR$PREFIX/bin" "$DESTDIR$PREFIX/sbin"
 }

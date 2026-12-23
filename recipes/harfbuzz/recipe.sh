@@ -21,4 +21,6 @@ build() {
         -Dbenchmark=disabled
     meson compile -C _b -j "$JOBS"
     DESTDIR="$DESTDIR" meson install -C _b --no-rebuild
+    # zlib by its name, not by where this machine's sysroot has it
+    sed_i 's| /[^ ]*/libz\.a| -lz|g' "$DESTDIR$PREFIX"/lib/pkgconfig/harfbuzz-vector.pc
 }

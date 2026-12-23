@@ -24,6 +24,8 @@ build() {
         -Daudiorate=enabled -Daudioresample=enabled -Dplayback=enabled -Dtypefind=enabled -Dvideoconvertscale=enabled \
         -Dvideorate=enabled -Dvolume=enabled -Dgio=enabled -Dopus=enabled \
         -Daudiotestsrc=enabled -Dvideotestsrc=enabled
+    # GLib's folders as they are on PeOS, not where they are while building
+    sed_i "s|$PKW/depsroot||g" _b/config.h
     meson compile -C _b -j "$JOBS"
     DESTDIR="$DESTDIR" meson install -C _b --no-rebuild
 }

@@ -24,7 +24,7 @@ build() {
     # (perl-cross reads CC and CFLAGS as the target's by itself: these are said)
     local tools="${AR%ar}"
     env -u CC -u CXX -u AR -u RANLIB -u STRIP -u CFLAGS -u CXXFLAGS ./configure --mode=cross \
-        --target="$HOST" --target-tools-prefix="$tools" --sysroot="$SYSROOT" --prefix="$PREFIX" --all-static \
+        --buildarch="$BUILD" --target="$HOST" --target-tools-prefix="$tools" --sysroot="$SYSROOT" --prefix="$PREFIX" --all-static \
         -Dcf_by=peos -Dcf_email=peos@localhost -Dmyhostname=peos -Dmydomain= -Dcf_time="Thu Jan  1 00:00:00 UTC 1970"
     env -u MAKEFLAGS -u CC -u CFLAGS make -j"$JOBS"
     env -u MAKEFLAGS make install.perl DESTDIR="$DESTDIR"
