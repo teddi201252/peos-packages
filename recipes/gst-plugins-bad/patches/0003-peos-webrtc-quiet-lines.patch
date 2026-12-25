@@ -1,0 +1,35 @@
+--- a/ext/webrtc/gstwebrtcbin.c
++++ b/ext/webrtc/gstwebrtcbin.c
+@@ -5953,10 +5953,10 @@
+ 
+   if (new_dir == GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_INACTIVE) {
+     if (!bundled) {
+-      /* Not a bundled stream means this entire transport is inactive,
+-       * so set the receive state to BLOCK below */
++      /* PeOS: this entire transport is inactive, but it connects all the same
++       * (see the bundle's in _update_transceivers_from_sdp) */
+       stream->active = FALSE;
+-      receive_state = RECEIVE_STATE_BLOCK;
++      receive_state = RECEIVE_STATE_PASS;
+     }
+   } else {
+     /* If this transceiver is active for sending or receiving,
+@@ -6370,12 +6370,14 @@
+   }
+ 
+   if (bundle_stream && bundle_stream->active == FALSE) {
+-    /* No bundled mline marked the bundle as active, so block the receive bin, as
+-     * this bundle is completely inactive */
++    /* PeOS: no line of the bundle is active, and its receiver was blocked
++     * here: DTLS could never end, so the connection stayed "connecting". As
++     * the browsers do, it connects with nothing to send: Discord gives a shared
++     * screen's track only once connected. No pad takes what would come. */
+     GST_LOG_OBJECT (webrtc,
+-        "All mlines in bundle %u are inactive. Blocking receiver", bundle_idx);
++        "All mlines in bundle %u are inactive", bundle_idx);
+     transport_receive_bin_set_dtls_receive_state (bundle_stream->receive_bin,
+-        RECEIVE_STATE_BLOCK);
++        RECEIVE_STATE_PASS);
+   }
+ 
+   ret = TRUE;

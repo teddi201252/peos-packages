@@ -1,6 +1,6 @@
 # GStreamer's good plugins 1.28.10 (the release's SHA-256 file): what the
 # web's media use: WebM (matroska), MP4 (isomp4), VP8 and VP9 (libvpx),
-# the audio parsers, MP3 (mpg123), WAV, interleave (Web Audio), RTP and its manager (the
+# the audio parsers, MP3 (mpg123), WAV, interleave (Web Audio), level (how loud a call's voice is), RTP and its manager (the
 # calls, with DTMF and G.711: dtmf, law), autodetect, audiofx (scaletempo:
 # the playback rate). Static; no Orc.
 name=gst-plugins-good
@@ -22,7 +22,7 @@ build() {
         -Dexamples=disabled -Dtests=disabled -Dnls=disabled -Ddoc=disabled \
         -Dorc=disabled -Dasm=disabled -Dmatroska=enabled -Disomp4=enabled -Dvpx=enabled -Daudioparsers=enabled \
         -Dwavparse=enabled -Dinterleave=enabled -Drtp=enabled -Drtpmanager=enabled -Dautodetect=enabled \
-        -Did3demux=enabled -Daudiofx=enabled -Ddtmf=enabled -Dlaw=enabled -Dmpg123=enabled
+        -Did3demux=enabled -Daudiofx=enabled -Ddtmf=enabled -Dlaw=enabled -Dmpg123=enabled -Dlevel=enabled
     meson compile -C _b -j "$JOBS"
     DESTDIR="$DESTDIR" meson install -C _b --no-rebuild
 }
