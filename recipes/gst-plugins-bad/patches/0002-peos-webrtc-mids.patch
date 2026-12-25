@@ -1,0 +1,50 @@
+diff --git a/ext/webrtc/gstwebrtcbin.c b/ext/webrtc/gstwebrtcbin.c
+--- a/ext/webrtc/gstwebrtcbin.c
++++ b/ext/webrtc/gstwebrtcbin.c
+@@ -3832,10 +3832,12 @@
+   }
+ 
+   if (mid == NULL) {
+-    /* Make sure to avoid mid collisions */
++    guint next_mid = media_idx;
++
++    /* PeOS: the m-line's own number, as the browsers do ("2", not "audio2"):
++     * Discord expects it. Taken already: the next free one. */
+     while (TRUE) {
+-      mid = g_strdup_printf ("%s%u", gst_sdp_media_get_media (media),
+-          webrtc->priv->media_counter++);
++      mid = g_strdup_printf ("%u", next_mid++);
+       if (g_hash_table_contains (all_mids, (gpointer) mid)) {
+         g_free (mid);
+       } else {
+@@ -3992,10 +3994,11 @@
+ 
+     gst_sdp_media_add_attribute (media, "mid", mid);
+   } else {
+-    /* Make sure to avoid mid collisions */
++    guint next_mid = gst_sdp_message_medias_len (msg);
++
++    /* PeOS: the m-line's own number (see sdp_media_from_transceiver) */
+     while (TRUE) {
+-      sdp_mid = g_strdup_printf ("%s%u", gst_sdp_media_get_media (media),
+-          webrtc->priv->media_counter++);
++      sdp_mid = g_strdup_printf ("%u", next_mid++);
+       if (g_hash_table_contains (all_mids, (gpointer) sdp_mid)) {
+         g_free (sdp_mid);
+       } else {
+@@ -4203,12 +4206,9 @@
+       }
+ 
+       g_hash_table_insert (all_mids, g_strdup (trans->mid), NULL);
+-    } else if (WEBRTC_TRANSCEIVER (trans)->pending_mid &&
+-        !g_hash_table_contains (all_mids,
+-            WEBRTC_TRANSCEIVER (trans)->pending_mid)) {
+-      g_hash_table_insert (all_mids,
+-          g_strdup (WEBRTC_TRANSCEIVER (trans)->pending_mid), NULL);
+-    }
++    }
++    /* PeOS: a pending mid is not reserved here: its own transceiver found it
++     * taken, and got a new one at every offer. */
+   }
+ 
+ 

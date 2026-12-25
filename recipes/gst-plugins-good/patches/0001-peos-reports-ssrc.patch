@@ -1,0 +1,89 @@
+# PeOS: receiver reports signed with our own SSRC (Discord's server) are not a collision.
+--- a/gst/rtpmanager/rtpsession.c
++++ b/gst/rtpmanager/rtpsession.c
+@@ -2157,6 +2157,29 @@
+   return source;
+ }
+ 
++/* PeOS: a source known only from the reports it sends (RR, SDES) has no media:
++ * its SSRC is not taken. Discord's server signs its receiver reports with the
++ * SSRC of the stream they are about, so ours, before the first packet is sent.
++ * Such a source goes and the stream that sends takes the SSRC. Must be called
++ * with the session lock. */
++static void
++drop_reports_only_source (RTPSession * sess, guint32 ssrc)
++{
++  RTPSource *source = find_source (sess, ssrc);
++
++  if (source == NULL || source->internal || RTP_SOURCE_IS_SENDER (source) ||
++      source->stats.packets_received > 0 || rtp_source_is_as_csrc (source))
++    return;
++
++  GST_DEBUG ("source %08x only sent reports, its SSRC is ours", ssrc);
++  steal_source (sess, ssrc);
++  remove_source_from_lru_queue (sess, source);
++  sess->total_sources--;
++  if (RTP_SOURCE_IS_ACTIVE (source))
++    sess->stats.active_sources--;
++  g_object_unref (source);
++}
++
+ /**
+  * rtp_session_suggest_ssrc:
+  * @sess: a #RTPSession
+@@ -2650,11 +2673,13 @@
+       rtp_source_process_rb (src, ssrc, sender_ssrc, pinfo->ntpnstime,
+           fractionlost, packetslost, exthighestseq, jitter, lsr, dlsr);
+       /* deprecated: it is also stored in the non-internal source */
+-      rtp_source_process_rb (source, ssrc, sender_ssrc, pinfo->ntpnstime,
++      if (source != src)
++        rtp_source_process_rb (source, ssrc, sender_ssrc, pinfo->ntpnstime,
+           fractionlost, packetslost, exthighestseq, jitter, lsr, dlsr);
+     }
+   }
+-  on_ssrc_active (sess, source);
++  if (!source->internal)
++    on_ssrc_active (sess, source);
+ }
+ 
+ /* A Sender report contains statistics about how the sender is doing. This
+@@ -2730,6 +2755,16 @@
+ 
+   GST_DEBUG ("got RR packet: SSRC %08x", senderssrc);
+ 
++  /* PeOS: a report signed with the SSRC of the stream it is about is not a
++   * collision (see drop_reports_only_source) */
++  source = find_source (sess, senderssrc);
++  if (source && source->internal) {
++    g_object_ref (source);
++    rtp_session_process_rb (sess, source, packet, pinfo);
++    g_object_unref (source);
++    return;
++  }
++
+   source = obtain_source (sess, senderssrc, &created, pinfo, FALSE);
+   if (!source)
+     return;
+@@ -2772,6 +2807,14 @@
+ 
+     changed = FALSE;
+ 
++    /* PeOS: our own name is not the peer's to give (as for its RR) */
++    source = find_source (sess, ssrc);
++    if (source && source->internal) {
++      more_items = gst_rtcp_packet_sdes_next_item (packet);
++      i++;
++      continue;
++    }
++
+     /* find src, no probation when dealing with RTCP */
+     source = obtain_source (sess, ssrc, &created, pinfo, FALSE);
+     if (!source)
+@@ -3677,6 +3720,7 @@
+ 
+   rtp_twcc_manager_send_packet (sess->twcc, &pinfo);
+ 
++  drop_reports_only_source (sess, pinfo.ssrc);
+   source = obtain_internal_source (sess, pinfo.ssrc, &created, current_time);
+   if (created)
+     on_new_sender_ssrc (sess, source);

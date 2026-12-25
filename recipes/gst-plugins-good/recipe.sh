@@ -15,6 +15,7 @@ build_depends="gst-plugins-base gstreamer glib libffi pcre2 zlib opus libvpx"
 view="include lib"
 
 build() {
+    for p in "$RECIPE"/patches/*.patch; do [ -f "$p" ] && patch -p1 --quiet < "$p"; done
     local cross
     cross="$(meson_cross)"
     meson setup _b --cross-file "$cross" --prefix="$PREFIX" --buildtype=release -Dauto_features=disabled \
