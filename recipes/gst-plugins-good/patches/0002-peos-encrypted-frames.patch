@@ -1,0 +1,67 @@
+# PeOS: a VP8 or VP9 frame that cannot be read (encrypted by the page) is sent, not an error that ends the stream.
+--- a/gst/rtp/gstrtpvp8pay.c
++++ b/gst/rtp/gstrtpvp8pay.c
+@@ -675,9 +675,19 @@
+   delta_unit = GST_BUFFER_FLAG_IS_SET (buffer, GST_BUFFER_FLAG_DELTA_UNIT);
+ 
+   if (G_UNLIKELY (!gst_rtp_vp8_pay_parse_frame (self, buffer, size))) {
+-    GST_ELEMENT_ERROR (self, STREAM, ENCODE, (NULL),
+-        ("Failed to parse VP8 frame"));
+-    return GST_FLOW_ERROR;
++    /* PeOS: a frame the page has encrypted (WebRTC's encoded transforms, as
++     * Discord does) cannot be read, and need not be: it goes as one
++     * partition. The browsers' own packetizers do not read it either. */
++    if (size == 0) {
++      gst_buffer_unref (buffer);
++      return GST_FLOW_OK;
++    }
++    GST_LOG_OBJECT (self, "Not readable as VP8: sent as one partition");
++    self->is_keyframe = !delta_unit;
++    self->n_partitions = 1;
++    self->partition_offset[0] = 0;
++    self->partition_size[0] = size;
++    self->partition_offset[1] = size;
+   }
+ 
+   if (meta) {
+--- a/gst/rtp/gstrtpvp9pay.c
++++ b/gst/rtp/gstrtpvp9pay.c
+@@ -567,15 +567,34 @@
+   GstBufferList *list;
+   gsize size, max_paylen;
+   guint offset, mtu, vp9_hdr_len;
+-  gboolean delta_unit;
++  gboolean delta_unit, readable = TRUE;
+ 
+   size = gst_buffer_get_size (buffer);
+   delta_unit = GST_BUFFER_FLAG_IS_SET (buffer, GST_BUFFER_FLAG_DELTA_UNIT);
+ 
+   if (G_UNLIKELY (!gst_rtp_vp9_pay_parse_frame (self, buffer, size))) {
+-    GST_ELEMENT_ERROR (self, STREAM, ENCODE, (NULL),
+-        ("Failed to parse VP9 frame"));
+-    return GST_FLOW_ERROR;
++    /* PeOS: an encrypted frame (see gstrtpvp8pay.c): what the payloader needs
++     * is known without reading it, its size from the caps. */
++    if (size == 0) {
++      gst_buffer_unref (buffer);
++      return GST_FLOW_OK;
++    }
++    GST_LOG_OBJECT (self, "Not readable as VP9: sent as it is");
++    readable = FALSE;
++  }
++  /* an encrypted one may look like VP9 by chance: the encoder's word counts */
++  self->is_keyframe = !delta_unit;
++  if (!delta_unit) {
++    GstCaps *caps = gst_pad_get_current_caps (GST_RTP_BASE_PAYLOAD_SINKPAD (payload));
++    gint width, height;
++
++    if (caps && gst_structure_get_int (gst_caps_get_structure (caps, 0), "width", &width)
++        && gst_structure_get_int (gst_caps_get_structure (caps, 0), "height", &height)
++        && (!readable || width != self->width || height != self->height)) {
++      self->width = width;
++      self->height = height;
++    }
++    gst_clear_caps (&caps);
+   }
+ 
+   mtu = GST_RTP_BASE_PAYLOAD_MTU (payload);
