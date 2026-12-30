@@ -2,10 +2,10 @@
 # (its patches and its target peos-x86_64): the libraries and the headers.
 # The certificates are PeOS's (/system/config/ssl)
 name=openssl
-version=3.5.9
+version=3.5.10
 summary="OpenSSL 3.5: TLS and cryptography (libssl, libcrypto)"
 license=Apache-2.0
-license_file=build/openssl/openssl-3.5.9/LICENSE.txt
+license_file=build/openssl/openssl-3.5.10/LICENSE.txt
 source_dir=.
 view="include lib"
 
