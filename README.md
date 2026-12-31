@@ -75,6 +75,11 @@ PeOS links every program whole: libraries are static (`.a`), and a
 package of a library is needed to build a program, not to run it. There is
 no `fork`: a program that needs it is ported with `posix_spawn`.
 
+A package built again from the same source (a library inside it has a fix)
+gets `-1`, `-2`... after its version: `version=8.24.0-1`. Atlas takes it as
+newer, and who has `8.24.0` receives it with `atlas upgrade`. With the same
+number it never would.
+
 ## Building the packages
 
 The recipes are built by the driver in PeOS's tree, with PeOS's cross
