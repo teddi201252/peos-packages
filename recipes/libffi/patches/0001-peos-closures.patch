@@ -1,0 +1,94 @@
+--- a/src/closures.c
++++ b/src/closures.c
+@@ -1419,6 +1419,91 @@
+   return closure_exec_offset (ptr, &exec_offset) && ffi_tramp_is_supported();
+ }
+ 
++# elif defined(__peos__)
++
++/* PeOS: no memory is writable and executable, and a program that only wants
++   to be called back does not ask for the right to make code. The trampolines
++   are compiled in, CLOSURES of them, each with a place for its closure: it
++   loads that into r10, as the one ffi_prep_closure_loc writes does, and goes
++   where the closure says (after that trampoline, 24 bytes in). */
++
++#include <stdlib.h>
++
++#define CLOSURES 4096
++#define CLOSURES_TEXT "4096"
++#define STUB_SIZE 16
++
++__attribute__((used)) FFI_HIDDEN void *ffi_peos_closures[CLOSURES];
++extern FFI_HIDDEN const char ffi_peos_stubs[];
++__asm__ (".text\n"
++	 ".balign 16\n"
++	 ".globl ffi_peos_stubs\n"
++	 ".hidden ffi_peos_stubs\n"
++	 "ffi_peos_stubs:\n"
++	 ".set ffi_peos_i, 0\n"
++	 ".rept " CLOSURES_TEXT "\n"
++	 ".balign 16\n"
++	 "movq ffi_peos_closures+8*ffi_peos_i(%rip), %r10\n"
++	 "jmpq *24(%r10)\n"
++	 ".set ffi_peos_i, ffi_peos_i+1\n"
++	 ".endr\n"
++	 ".balign 16\n");
++
++static size_t closure_hint;
++
++void *
++ffi_closure_alloc (size_t size, void **code)
++{
++  size_t k, i, first = __atomic_load_n (&closure_hint, __ATOMIC_RELAXED);
++  void *c, *none;
++
++  if (!code || !(c = malloc (size)))
++    return NULL;
++  for (k = 0; k < CLOSURES; k++)
++    {
++      i = (first + k) % CLOSURES;
++      none = NULL;
++      if (__atomic_load_n (&ffi_peos_closures[i], __ATOMIC_RELAXED)
++	  || !__atomic_compare_exchange_n (&ffi_peos_closures[i], &none, c, 0,
++					   __ATOMIC_ACQ_REL, __ATOMIC_RELAXED))
++	continue;
++      __atomic_store_n (&closure_hint, i + 1, __ATOMIC_RELAXED);
++      *code = (void *) (ffi_peos_stubs + i * STUB_SIZE);
++      return c;
++    }
++  free (c);
++  return NULL;
++}
++
++void
++ffi_closure_free (void *ptr)
++{
++  size_t i;
++  for (i = 0; ptr && i < CLOSURES; i++)
++    if (__atomic_load_n (&ffi_peos_closures[i], __ATOMIC_RELAXED) == ptr)
++      {
++	__atomic_store_n (&ffi_peos_closures[i], NULL, __ATOMIC_RELEASE);
++	break;
++      }
++  free (ptr);
++}
++
++void *
++ffi_data_to_code_pointer (void *data)
++{
++  size_t i;
++  for (i = 0; data && i < CLOSURES; i++)
++    if (__atomic_load_n (&ffi_peos_closures[i], __ATOMIC_RELAXED) == data)
++      return (void *) (ffi_peos_stubs + i * STUB_SIZE);
++  return data;
++}
++
++int
++ffi_tramp_is_present (__attribute__((unused)) void *ptr)
++{
++  return 0;
++}
++
+ # else /* ! FFI_MMAP_EXEC_WRIT */
+ 
+ /* On many systems, memory returned by malloc is writable and
