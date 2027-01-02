@@ -1,5 +1,4 @@
-# GLFW 3.4 with PeOS's platform (the Rift Ascend port's: userland/ports/rift/
-# glfw/ and patches/glfw/): a window of Starlight with an OpenGL context of
+# GLFW 3.4 with PeOS's platform (userland/ports/glfw): a window of Starlight with an OpenGL context of
 # Mesa's peos_gl. libglfw3.a, the headers, CMake's and pkg-config's files
 name=glfw
 version=3.4
@@ -13,8 +12,8 @@ build_depends=mesa
 view="include lib"
 
 build() {
-    patch -p1 --quiet < "$PEOS/userland/ports/rift/patches/glfw/0001-peos-platform.patch"
-    cp "$PEOS/userland/ports/rift/glfw/peos_platform.h" "$PEOS/userland/ports/rift/glfw/peos_glfw.c" src/
+    patch -p1 --quiet < "$PEOS/userland/ports/glfw/patches/0001-peos-platform.patch"
+    cp "$PEOS/userland/ports/glfw/peos_platform.h" "$PEOS/userland/ports/glfw/peos_glfw.c" src/
     local t="$PEOS/build/packages/work/glfw/usr-stage"
     rm -rf "$t" build-peos
     cmake -S . -B build-peos -G "Unix Makefiles" -DCMAKE_TOOLCHAIN_FILE="$PEOS/userland/ports/d2decomped/toolchain-peos.cmake" \
